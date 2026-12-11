@@ -1,6 +1,7 @@
  "use client";
 
 import { useMemo, useState } from "react";
+import AuthGate from "./auth-gate";
 
 type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Matchups" | "Standings" | "Settings";
 type Player = { name: string; team: string; position: string; league: string; status: string };
@@ -11,7 +12,9 @@ const demoPlayers: Player[] = [
 ];
 const owners = ["Tokyo Thunder", "Osaka Kites", "Kyoto Samurai", "Yokohama Bay", "Nagoya Dragons", "Sapporo Snow", "Fukuoka Hawks", "Kobe Mariners", "Hiroshima Reds", "Sendai Eagles", "Chiba Waves", "Your Team"];
 
-export default function Home() {
+export default function Home() { return <AuthGate><Dashboard /></AuthGate>; }
+
+function Dashboard() {
   const [tab, setTab] = useState<Tab>("Overview");
   const [format, setFormat] = useState<"Head-to-Head" | "Rotisserie">("Head-to-Head");
   const [playerQuery, setPlayerQuery] = useState("");
@@ -42,12 +45,12 @@ export default function Home() {
       </aside>
 
       <section className="main-area">
-        <header className="topbar"><div className="crumb">LEAGUE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season-pill">2027 SEASON</span><button className="icon-button" aria-label="Notifications">♧</button><div className="avatar small">YW</div></div></header>
+        <header className="topbar"><div className="crumb">LEAGUE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season-pill">2027 SEASON</span><button className="icon-button" aria-label="Notifications">♧</button><span className="season-pill">DEMO DATA</span></div></header>
         <div className="content">
           {tab === "Overview" && <>
             <div className="welcome-row"><div><div className="eyebrow accent">YOUR FRONT OFFICE</div><h1>Build a dynasty.</h1><p className="subhead">Your NPB fantasy season starts here. Make every move count.</p></div><button className="primary" onClick={() => setTab("Auction Room")}>Open auction room <span>↗</span></button></div>
             <div className="stat-grid">
-              <Stat label="LEAGUE OWNERS" value="12 / 12" note="Full league format" />
+              <Stat label="LEAGUE OWNERS" value="12 slots" note="Demo league · not registered owners" />
               <Stat label="DRAFT FORMAT" value="Auction" note="Open bidding · $260 budget" />
               <Stat label="SCORING" value="Categories" note="Traditional 5×5 framework" />
               <Stat label="ROSTER SIZE" value="22" note="17 starters · 5 bench" />
