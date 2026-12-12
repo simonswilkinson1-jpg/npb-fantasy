@@ -22,3 +22,7 @@
 /* Compact centered advertisements */
 .league-banners{width:50%;margin:0 auto 26px}
 @media(max-width:650px){.league-banners{width:100%}.league-banner-art{aspect-ratio:3 / 1}}
+
+/* Auction Room Porsche header */
+.auction-car-hero{min-height:190px;margin-bottom:22px;border-radius:10px;display:flex;align-items:flex-end;padding:20px;background:linear-gradient(0deg,#142337bb,transparent 65%),url("/porsche-928.webp") center 55%/cover,#142337;color:#f1d59b;font:11px "DM Mono";letter-spacing:.08em}
+@media(max-width:650px){.auction-car-hero{min-height:140px}}
