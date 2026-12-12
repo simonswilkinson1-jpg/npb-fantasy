@@ -18,3 +18,7 @@
 .league-banner-controls button{background:#20334b;border:1px solid #b79b65;border-radius:4px;color:#fff9e8;padding:5px 10px;cursor:pointer}
 @media(max-width:650px){.league-banner-art{aspect-ratio:2 / 1}.league-banner-controls{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.league-banner-art img{transition:none}}
+
+/* Compact centered advertisements */
+.league-banners{width:50%;margin:0 auto 26px}
+@media(max-width:650px){.league-banners{width:100%}.league-banner-art{aspect-ratio:3 / 1}}
