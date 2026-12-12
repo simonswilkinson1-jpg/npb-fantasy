@@ -81,6 +81,7 @@ function Dashboard() {
       <section className="main-area">
         <header className="topbar"><div className="crumb">LEAGUE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season-pill">2027 SEASON</span><button className="icon-button" aria-label="Notifications">♧</button><span className="season-pill">AUCTION & SCORING PREVIEW</span></div></header>
         <div className="content">{error && <p role="alert">{error}</p>}
+          <LeagueBanners />
           {tab === "Overview" && <>
             <div className="welcome-row"><div><div className="eyebrow accent">YOUR FRONT OFFICE</div><h1>Build a dynasty.</h1><p className="subhead">Your NPB fantasy season starts here. Make every move count.</p></div><button className="primary" onClick={() => setTab("Auction Room")}>Open auction room <span>↗</span></button></div>
             <div className="theme-strip"><div><span>PEARL HARBOR · PACIFIC AVIATION</span><strong>Clark Street League Japan</strong></div><div className="theme-car">1990s · PORSCHE 928</div></div>
@@ -194,3 +195,33 @@ function DraftRankings({userId,watchOnly}:{userId:string;watchOnly:boolean}){
 }
 
 function WatchEditor({entry,busy,onSave}:{entry:WatchEntry;busy:boolean;onSave:(price:string,notes:string)=>Promise<void>}){const [price,setPrice]=useState(entry.target_price?.toString()||"");const [notes,setNotes]=useState(entry.notes);return <div style={{minWidth:200,display:"grid",gap:6}}><label>Target ($)<input type="number" min={1} max={260} step={1} value={price} onChange={e=>setPrice(e.target.value)}/></label><label>Private notes<textarea maxLength={4000} rows={3} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button disabled={busy||(price===(entry.target_price?.toString()||"")&&notes===entry.notes)} onClick={()=>onSave(price,notes)}>Save</button></div>;}
+
+
+const leagueBanners = [
+  ["dynasty.webp", "Dynasty Annuities"], ["ppe.webp", "PPE"],
+  ["mystery.webp", "The Murder of David Eidel — fictional mystery"],
+  ["jaws.webp", "Jaws"], ["pai-gow.webp", "Learn Pai Gow the Petesch Way"],
+  ["berts-chili.webp", "Bert’s Chili"], ["als-potions.webp", "Al’s Potions & Elixirs"],
+  ["tq.webp", "TQ School of Close Talking"], ["kasdin.webp", "Kasdin Legal Services"]
+];
+function LeagueBanners() {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => { setIndex(Math.floor(Math.random() * leagueBanners.length));
+    setPaused(window.matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => setIndex(i => (i + 1) % leagueBanners.length), 8000);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+  return <section className="league-banners" aria-label="Fictional league advertisements">
+    <div className="league-banner-art">{leagueBanners.map(([file, label], i) =>
+      <img key={file} src={`/banners/${file}`} alt={label} aria-hidden={i !== index} className={i === index ? "banner-current" : ""} />
+    )}</div>
+    <div className="league-banner-controls"><span>CSL entertainment · Fictional parody advertisements · Not actual offers</span><div>
+      <button type="button" onClick={() => setIndex(i => (i + leagueBanners.length - 1) % leagueBanners.length)} aria-label="Previous banner">‹</button>
+      <button type="button" onClick={() => setPaused(p => !p)}>{paused ? "Play" : "Pause"}</button>
+      <button type="button" onClick={() => setIndex(i => (i + 1) % leagueBanners.length)} aria-label="Next banner">›</button>
+    </div></div>
+  </section>;
+}
