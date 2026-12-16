@@ -30,6 +30,23 @@ export type PlayerInfo = {
   positions: string[];
 };
 
+export type LineupState = {
+  lock_status: "unverified" | "rest_day" | "locked" | "open";
+  lock_at: string | null;
+  editable: boolean;
+  source_lineup_date: string | null;
+  materialized: boolean;
+};
+
+export type LineupPreview = LineupState & { lineup: LineupEntry[]; lineup_date: string };
+
+export function eligibleForSlot(player: PlayerInfo | undefined, position: string): boolean {
+  if (position === "BN") return true;
+  if (!player) return false;
+  if (position === "UTIL") return player.positions.some(p => ["C","1B","2B","3B","SS","OF","UTIL"].includes(p));
+  return player.positions.includes(position);
+}
+
 export type MyTeamData = {
   season: number;
   lineupDate: string;
@@ -38,6 +55,7 @@ export type MyTeamData = {
   ownership: Ownership[];
   lineup: LineupEntry[];
   players: PlayerInfo[];
+  lineupState?: LineupState;
 };
 
 export function validLineupDate(date: string, season: number): boolean {
