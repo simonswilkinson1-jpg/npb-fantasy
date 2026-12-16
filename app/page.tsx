@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect } from "react";
 import AuthGate from "./auth-gate";
 import ScoringViews from "./scoring-views";
+import MyTeam from "./my-team";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -112,7 +113,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
           {tab === "Draft Rankings" && <DraftRankings key="rankings" userId={userId} watchOnly={false} />}
           {tab === "My Watchlist" && <DraftRankings key="watchlist" userId={userId} watchOnly={true} />}
 
-          {tab === "My Team" && <Placeholder title="Your roster" eyebrow="TEAM MANAGEMENT" description="Your 22-player roster, position eligibility, active lineup, bench, and remaining auction budget will live here." />}
+          {tab === "My Team" && <MyTeam key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} />}
           {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div><div className="callout"><span className="callout-icon">i</span><div><strong>Invitation and account setup are the next backend milestone.</strong><p>These are registered league members. Invitations will be added next.</p></div></div></>}
           {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
