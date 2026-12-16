@@ -4,6 +4,7 @@ import { useMemo, useState, useEffect } from "react";
 import AuthGate from "./auth-gate";
 import ScoringViews from "./scoring-views";
 import MyTeam from "./my-team";
+import AuctionRoom from "./auction-room";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -14,7 +15,7 @@ type Member = { user_id:string; team_name:string; role:string; auction_budget_re
 type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings";
 const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings"];
 
-export default function Home() { return <AuthGate>{id=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
+export default function Home() { return <AuthGate>{(id:string)=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
 
 function Dashboard({sessionId}:{sessionId:string}) {
   const guest=!sessionId;
@@ -53,20 +54,6 @@ function Dashboard({sessionId}:{sessionId:string}) {
   function dismissWelcome(){setWelcome(false);try{sessionStorage.setItem("pla-welcome-"+userId,"1");}catch{}}
   const [tab, setTab] = useState<Tab>("Overview");
   const [format, setFormat] = useState<"Head-to-Head" | "Rotisserie">("Head-to-Head");
-  const [bid, setBid] = useState(1);
-  const [budget, setBudget] = useState(260);
-  const [highBid, setHighBid] = useState(0);
-  const [nominated, setNominated] = useState("Nominate a player");
-  const [notice, setNotice] = useState("Auction room is in setup mode. Connect the league backend to invite owners and run a live auction.");
-
-
-  function placeBid() {
-    if (bid <= highBid) { setNotice("Your bid must be higher than the current high bid."); return; }
-    if (bid > budget) { setNotice("Your bid exceeds your remaining budget."); return; }
-    setHighBid(bid);
-    setNotice(`Demo bid of $${bid} entered. This is local preview state, not a live league bid.`);
-  }
-
   if(loading) return <main style={{padding:32}}>Loading league…</main>;
   if(!guest&&!league) return <main style={{minHeight:"80vh",display:"grid",placeItems:"center",padding:24}}><section className="panel" style={{maxWidth:520,width:"100%"}}><h1>Create your league</h1><p>12 owners · $260 auction · Head-to-Head + Rotisserie · Categories</p><form onSubmit={e=>{e.preventDefault();void createLeague();}}><label>League name<input style={{display:"block",width:"100%",margin:"12px 0"}} value={leagueName} onChange={e=>setLeagueName(e.target.value)} required minLength={3} maxLength={60}/></label><button className="primary" disabled={saving || !userId}>{saving?"Creating…":"Create League"}</button></form><p role="status">{error}</p><button className="subtle-button" onClick={()=>window.location.reload()}>Refresh league</button></section></main>;
   return (
@@ -107,7 +94,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
             {photo && myMember && <div className="private-photo"><img src={photo} alt="League photograph" /></div>}
           </>}
 
-          {tab === "Auction Room" && <><div className="page-title"><div className="eyebrow accent">DRAFT CENTER</div><h1>The auction room</h1><p className="subhead">12 owners · $260 opening budget · Open bidding</p></div><div className="auction-car-hero" role="img" aria-label="Red Porsche 928 GTS"><span>1990s · PORSCHE 928 GTS</span></div><img className="auction-jaws" src="/banners/jaws.webp" alt="Jaws parody artwork"/><div className="auction-layout"><div className="panel nomination-panel"><div className="panel-top"><span className="eyebrow">ON THE BLOCK</span><span className="status-chip">PREVIEW MODE</span></div><div className="player-placeholder">NPB</div><h2>{nominated}</h2><p className="muted">Player profiles and verified statistics will appear here after the NPB player database is connected.</p><div className="bid-display"><span>CURRENT HIGH BID</span><strong>${highBid}</strong></div><div className="bid-controls"><label htmlFor="bid">Your bid ($)</label><div className="bid-row"><input id="bid" type="number" min="1" max={budget} value={bid} onChange={e=>setBid(Number(e.target.value))}/><button className="primary" onClick={placeBid}>{guest?"Try demo bid":"Place bid"}</button></div></div><p className="notice">{notice}</p></div><div className="panel budget-panel"><div className="panel-top"><span className="eyebrow">YOUR AUCTION BUDGET</span><span className="muted">TEAM 12</span></div><div className="budget-number">${budget-highBid}<small> remaining</small></div><div className="budget-bar"><span style={{width:`${Math.max(0,Math.min(100,((budget-highBid)/budget)*100))}%`}} /></div><div className="budget-meta"><span>Spent <b>${highBid}</b></span><span>Starting <b>${budget}</b></span></div><div className="divider" /><h3>All 12 managers</h3>{owners.map((o,i)=><div className="budget-owner" key={o}><span className="mini-avatar">{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><span>{o}</span><b>{`$${members[i]?.auction_budget_remaining ?? 260}`}</b></div>)}</div></div><div className="panel auction-rules"><div><div className="eyebrow">DRAFT SETTINGS</div><h3>Standard auction rules</h3></div><div className="rules-grid"><Rule label="Team budget" value="$260"/><Rule label="Minimum bid" value="$1"/><Rule label="Bid increments" value="$1+"/><Rule label="Draft type" value="Open auction"/><Rule label="Roster limit" value="22 players"/><Rule label="Nomination" value="Rotating order"/></div></div></>}
+          {tab === "Auction Room" && <><div className="page-title"><div className="eyebrow accent">DRAFT CENTER</div><h1>The auction room</h1><p className="subhead">12 owners · $260 starting budget · Open bidding</p></div><div className="auction-car-hero" role="img" aria-label="Red Porsche 928 GTS"><span>1990s · PORSCHE 928 GTS</span></div><img className="auction-jaws" src="/banners/jaws.webp" alt="Jaws parody artwork"/><AuctionRoom key={league?.id ?? "guest"} client={guest?null:db} leagueId={league?.id ?? null} season={2027}/></>}
 
           {tab === "Players" && <PlayerDirectory />}
           {tab === "Draft Rankings" && <DraftRankings key="rankings" userId={userId} watchOnly={false} />}
