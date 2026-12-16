@@ -26,3 +26,26 @@
 /* Auction Room Porsche header */
 .auction-car-hero{min-height:190px;margin-bottom:22px;border-radius:10px;display:flex;align-items:flex-end;padding:20px;background:linear-gradient(0deg,#142337bb,transparent 65%),url("/porsche-928.webp") center 55%/cover,#142337;color:#f1d59b;font:11px "DM Mono";letter-spacing:.08em}
 @media(max-width:650px){.auction-car-hero{min-height:140px}}
+
+/* Stored scoring views — use the existing CSL theme and table styles. */
+.scoring-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}
+.scoring-period{display:grid;gap:12px;margin-bottom:15px}
+.scoring-period select{width:100%;max-width:440px;font-size:14px}
+.scoring-period-meta{display:flex;flex-wrap:wrap;gap:10px 24px;color:var(--muted);font-size:12px}
+.scoring-matchup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}
+.scoring-matchup{min-width:0}
+.scoring-final{background:#e1eddf;color:#24583b}
+.scoring-provisional{background:#f5e7c8;color:#745217}
+.scoring-scoreline{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:end;margin:20px 0;text-align:center}
+.scoring-scoreline>div{display:grid;gap:4px}
+.scoring-scoreline span{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.scoring-scoreline strong{font:600 32px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.scoring-scoreline small{color:var(--muted);font-size:11px}
+.scoring-scoreline .scoring-ties strong{font-size:22px}
+.scoring-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.scoring-category{display:grid;gap:5px;background:#f1ede4;border-radius:5px;padding:9px;font-size:11px;overflow-wrap:anywhere}
+.scoring-category span{font:10px 'DM Mono',monospace;color:var(--muted)}
+.scoring-category-won{background:#e8ecdf}
+.scoring-table th,.scoring-table td{white-space:nowrap;text-align:right}
+.scoring-table th:nth-child(2),.scoring-table td:nth-child(2){text-align:left;min-width:145px;white-space:normal}
+.roto-table small{display:block;margin-top:4px;font-size:10px;color:var(--muted)}

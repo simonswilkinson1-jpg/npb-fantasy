@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from "react";
 import AuthGate from "./auth-gate";
+import ScoringViews from "./scoring-views";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -81,7 +82,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
       </aside>
 
       <section className="main-area">
-        <header className="topbar"><div className="crumb">LEAGUE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season-pill">2027 SEASON</span><button className="icon-button" aria-label="Notifications">♧</button><span className="season-pill">AUCTION & SCORING PREVIEW</span></div></header>
+        <header className="topbar"><div className="crumb">LEAGUE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season-pill">2027 SEASON</span><button className="icon-button" aria-label="Notifications">♧</button><span className="season-pill">AUCTION PREVIEW</span></div></header>
         <div className="content">{error && <p role="alert">{error}</p>}
           {tab === "Past Champions" ? <ChampionsBanner /> : <LeagueBanners />}
           {pageThemes[tab] && <img className="page-art" src={pageThemes[tab]} alt={`${tab} artwork`} />}
@@ -113,8 +114,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
 
           {tab === "My Team" && <Placeholder title="Your roster" eyebrow="TEAM MANAGEMENT" description="Your 22-player roster, position eligibility, active lineup, bench, and remaining auction budget will live here." />}
           {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div><div className="callout"><span className="callout-icon">i</span><div><strong>Invitation and account setup are the next backend milestone.</strong><p>These are registered league members. Invitations will be added next.</p></div></div></>}
-          {tab === "Matchups" && <><div className="page-title"><div className="eyebrow accent">WEEKLY COMPETITION</div><h1>Matchups</h1><p className="subhead">Head-to-head category scoring.</p></div><div className="panel"><div className="panel-top"><h3>Schedule preview</h3><span className="status-chip">AWAITING SEASON DATA</span></div><p className="muted">Weekly pairings and category results will be generated after league setup and season dates are configured.</p></div></>}
-          {tab === "Standings" && <><div className="page-title"><div className="eyebrow accent">LEAGUE TABLE</div><h1>Standings</h1><p className="subhead">Switch between weekly head-to-head results and season-long rotisserie totals.</p></div><div className="toggle-row"><button className={format==="Head-to-Head"?"toggle active-toggle":"toggle"} onClick={()=>setFormat("Head-to-Head")}>Head-to-Head</button><button className={format==="Rotisserie"?"toggle active-toggle":"toggle"} onClick={()=>setFormat("Rotisserie")}>Rotisserie</button></div><div className="panel"><div className="panel-top"><h3>{format} standings</h3><span className="status-chip">NOT STARTED</span></div><p className="muted">Standings will populate automatically from official NPB statistics once scoring is active.</p></div></>}
+          {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
           {tab === "Settings" && <><div className="page-title"><div className="eyebrow accent">COMMISSIONER DESK</div><h1>League settings</h1><p className="subhead">Configure the rules that shape your season.</p></div><div className="settings-grid"><Setting label="League size" value="12 owners"/><Setting label="Draft format" value="Auction draft"/><Setting label="Auction budget" value="$260 per owner"/><Setting label="Scoring" value="Modified 5×5: OBP, HR, R, RBI, SB / IP, K, ERA, WHIP, SVH"/><Setting label="Competition formats" value="Head-to-Head + Rotisserie"/><Setting label="Roster size" value="22 players"/></div><div className="panel"><h3>Default roster construction</h3><div className="roster-grid">{["C · 1","1B · 1","2B · 1","3B · 1","SS · 1","OF · 3","UTIL · 1","SP · 5","RP · 3","BENCH · 5"].map(x=><span key={x}>{x}</span>)}</div><p className="muted small-note">Roster and auction rules are initial defaults and will become commissioner-editable.</p></div></>}
         </div>
