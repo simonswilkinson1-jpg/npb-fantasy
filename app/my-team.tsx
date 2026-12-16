@@ -29,8 +29,7 @@ export default function MyTeam({ client, leagueId, season }: Props) {
         if (controller.signal.aborted) return;
         if (session.error || !session.data.session) throw new Error("Sign in again to view your team.");
         const params = new URLSearchParams({ league_id: leagueId!, season: String(season), date });
-        const result = await fetch(`/api/my-team?${params}`, {
-          headers: { Authorization: `Bearer ${session.data.session.access_token}` },
+        const result = await fetch(`/api/myteam?${params}`, {          headers: { Authorization: `Bearer ${session.data.session.access_token}` },
           cache: "no-store", signal: controller.signal,
         });
         const body = await result.json();
