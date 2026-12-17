@@ -5,6 +5,7 @@ import AuthGate from "./auth-gate";
 import ScoringViews from "./scoring-views";
 import MyTeam from "./my-team";
 import AuctionRoom from "./auction-room";
+import { JoinLeague, LeagueInvitations, rememberLeague } from "./invitations";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -32,9 +33,14 @@ function Dashboard({sessionId}:{sessionId:string}) {
     const {data:auth,error:authError}=await db.auth.getUser();
     if(authError || !auth.user) throw new Error(authError?.message || "Sign in required");
     setUserId(auth.user.id);
-    const {data,error}=await db.from("leagues").select("id,name,commissioner_id,owner_limit,auction_budget").order("created_at").limit(1);
-    if(error) throw error;
-    const current=data?.[0] as League|undefined;
+    let preferred="";
+    try{preferred=sessionStorage.getItem("csl-preferred-league:"+auth.user.id)||"";}catch{}
+    const columns="id,name,commissioner_id,owner_limit,auction_budget";
+    let result=preferred?await db.from("leagues").select(columns).eq("id",preferred).limit(1):
+      await db.from("leagues").select(columns).order("created_at").limit(1);
+    if(!result.error&&!result.data?.length&&preferred)result=await db.from("leagues").select(columns).order("created_at").limit(1);
+    if(result.error) throw result.error;
+    const current=result.data?.[0] as League|undefined;
     setLeague(current || null);
     if(current){const result=await db.from("league_members").select("user_id,team_name,role,auction_budget_remaining").eq("league_id",current.id).order("joined_at"); if(result.error) throw result.error; setMembers(result.data || []);}
   }
@@ -55,7 +61,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
   const [tab, setTab] = useState<Tab>("Overview");
   const [format, setFormat] = useState<"Head-to-Head" | "Rotisserie">("Head-to-Head");
   if(loading) return <main style={{padding:32}}>Loading league…</main>;
-  if(!guest&&!league) return <main style={{minHeight:"80vh",display:"grid",placeItems:"center",padding:24}}><section className="panel" style={{maxWidth:520,width:"100%"}}><h1>Create your league</h1><p>12 owners · $260 auction · Head-to-Head + Rotisserie · Categories</p><form onSubmit={e=>{e.preventDefault();void createLeague();}}><label>League name<input style={{display:"block",width:"100%",margin:"12px 0"}} value={leagueName} onChange={e=>setLeagueName(e.target.value)} required minLength={3} maxLength={60}/></label><button className="primary" disabled={saving || !userId}>{saving?"Creating…":"Create League"}</button></form><p role="status">{error}</p><button className="subtle-button" onClick={()=>window.location.reload()}>Refresh league</button></section></main>;
+  if(!guest&&!league) return <main style={{minHeight:"80vh",display:"grid",justifyItems:"center",alignContent:"center",gap:20,padding:24}}>{db&&<JoinLeague client={db} onJoined={id=>{rememberLeague(sessionId,id);setLoading(true);loadLeague().catch(e=>setError(e.message)).finally(()=>setLoading(false));}}/>}<section className="panel" style={{maxWidth:520,width:"100%"}}><h1>Create your league</h1><p>12 owners · $260 auction · Head-to-Head + Rotisserie · Categories</p><form onSubmit={e=>{e.preventDefault();void createLeague();}}><label>League name<input style={{display:"block",width:"100%",margin:"12px 0"}} value={leagueName} onChange={e=>setLeagueName(e.target.value)} required minLength={3} maxLength={60}/></label><button className="primary" disabled={saving || !userId}>{saving?"Creating…":"Create League"}</button></form><p role="status">{error}</p><button className="subtle-button" onClick={()=>window.location.reload()}>Refresh league</button></section></main>;
   return (
     <main className="shell">
       {welcome && myMember && <div className="pla-overlay" onClick={dismissWelcome}><section className="pla-dialog" role="dialog" aria-modal="true" aria-label="League welcome" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")dismissWelcome();}}><div className="pla-trophies" aria-hidden="true">🏆 🏆 🏆</div><h2>Presented by the PLA, CSL Champions 2016, 2017 and 2020</h2><button autoFocus className="primary" onClick={dismissWelcome}>Enter league</button></section></div>}
@@ -101,7 +107,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
           {tab === "My Watchlist" && <DraftRankings key="watchlist" userId={userId} watchOnly={true} />}
 
           {tab === "My Team" && <MyTeam key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} />}
-          {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div><div className="callout"><span className="callout-icon">i</span><div><strong>Invitation and account setup are the next backend milestone.</strong><p>These are registered league members. Invitations will be added next.</p></div></div></>}
+          {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div>{!guest&&db&&league&&myMember?.role==="commissioner"&&league.commissioner_id===userId&&<LeagueInvitations key={league.id} client={db} leagueId={league.id}/>}</>}
           {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
           {tab === "Settings" && <><div className="page-title"><div className="eyebrow accent">COMMISSIONER DESK</div><h1>League settings</h1><p className="subhead">Configure the rules that shape your season.</p></div><div className="settings-grid"><Setting label="League size" value="12 owners"/><Setting label="Draft format" value="Auction draft"/><Setting label="Auction budget" value="$260 per owner"/><Setting label="Scoring" value="Modified 5×5: OBP, HR, R, RBI, SB / IP, K, ERA, WHIP, SVH"/><Setting label="Competition formats" value="Head-to-Head + Rotisserie"/><Setting label="Roster size" value="22 players"/></div><div className="panel"><h3>Default roster construction</h3><div className="roster-grid">{["C · 1","1B · 1","2B · 1","3B · 1","SS · 1","OF · 3","UTIL · 1","SP · 5","RP · 3","BENCH · 5"].map(x=><span key={x}>{x}</span>)}</div><p className="muted small-note">Roster and auction rules are initial defaults and will become commissioner-editable.</p></div></>}
