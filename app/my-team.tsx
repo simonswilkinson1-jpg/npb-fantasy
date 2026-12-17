@@ -5,18 +5,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInTimezone } from "./scoring-model";
 import { clampSeasonDate, eligibleForSlot, lineupSlots, playerLabel, rosterCapacity, validLineupDate } from "./my-team-model";
 import type { MyTeamData, PlayerInfo, Slot } from "./my-team-model";
+import { RosterDropPanel } from "./free-agents";
 
 type Props = {
   client: SupabaseClient | null;
   leagueId: string | null;
   season: number;
+  onFreeAgents?:()=>void;
 };
 
 type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: MyTeamData };
 
-export default function MyTeam({ client, leagueId, season }: Props) {
+export default function MyTeam({ client, leagueId, season, onFreeAgents }: Props) {
   const [date, setDate] = useState(() => clampSeasonDate(dateInTimezone("Asia/Tokyo"), season));
   const [refresh, setRefresh] = useState(0);
+  const [rosterNotice,setRosterNotice]=useState("");
   const [state, setState] = useState<LoadState>({ status: "loading" });
 
   useEffect(() => {
@@ -59,11 +62,12 @@ export default function MyTeam({ client, leagueId, season }: Props) {
             onChange={e=>{if(validLineupDate(e.target.value,season))setDate(e.target.value);}} />
           <button className="toggle" onClick={()=>setRefresh(n=>n+1)}>Refresh team</button>
         </div>
+        {rosterNotice&&<p role="status">{rosterNotice}</p>}
         <span className="muted">Select a date to view or edit its lineup. Roster ownership and auction budget reflect the current database state.</span>
       </div>
       {state.status === "error" ? <div className="panel"><h3>Team unavailable</h3><p role="alert">{state.message}</p><button className="primary" onClick={()=>setRefresh(n=>n+1)}>Retry</button></div>
         : !data ? <div className="panel" role="status"><p>Loading your team…</p></div>
-        : <TeamDetails key={`${leagueId}-${date}-${refresh}`} data={data} onSave={async assignments => {
+        : <TeamDetails key={`${leagueId}-${date}-${refresh}`} data={data} client={client!} leagueId={leagueId!} season={season} onFreeAgents={onFreeAgents} onRosterChanged={()=>{setRosterNotice("Player dropped. Your roster has been refreshed.");setRefresh(n=>n+1);}} onSave={async assignments => {
           const session = await client!.auth.getSession();
           if (session.error || !session.data.session) throw new Error("Sign in again to save your lineup.");
           const result = await fetch("/api/myteam", {
@@ -79,7 +83,7 @@ export default function MyTeam({ client, leagueId, season }: Props) {
   </>;
 }
 
-function TeamDetails({data,onSave}:{data:MyTeamData;onSave:(assignments:{player_id:string;position:string}[])=>Promise<void>}) {
+function TeamDetails({data,onSave,client,leagueId,season,onRosterChanged,onFreeAgents}:{data:MyTeamData;onSave:(assignments:{player_id:string;position:string}[])=>Promise<void>;client:SupabaseClient;leagueId:string;season:number;onRosterChanged:()=>void;onFreeAgents?:()=>void}) {
   const [draft, setDraft] = useState(() => Object.fromEntries(lineupSlots(data.positions,data.lineup).slots.map(slot => [slot.key, slot.entry?.player_id ?? ""])));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -125,6 +129,7 @@ function TeamDetails({data,onSave}:{data:MyTeamData;onSave:(assignments:{player_
         <div className="table-wrap"><table><thead><tr><th>Player</th><th>Eligible positions</th><th>Acquisition</th><th>Price</th></tr></thead>
           <tbody>{sortedOwnership.map(owner=><tr key={owner.player_id}><td><strong>{playerLabel(players,owner.player_id)}</strong></td><td>{players.get(owner.player_id)?.positions.join(" / ") || "Not recorded"}</td><td>{owner.acquisition_type.replace(/_/g," ")}</td><td>{owner.acquisition_price===null ? "—" : `$${owner.acquisition_price}`}</td></tr>)}</tbody>
         </table></div>}
+      <RosterDropPanel client={client} leagueId={leagueId} season={season} disabled={dirty||saving} onChanged={onRosterChanged} onFreeAgents={onFreeAgents}/>
     </section>
 
     <section className="panel" style={{marginBottom:15}}>

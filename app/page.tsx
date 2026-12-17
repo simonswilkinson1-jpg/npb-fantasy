@@ -6,6 +6,7 @@ import ScoringViews from "./scoring-views";
 import MyTeam from "./my-team";
 import AuctionRoom from "./auction-room";
 import { JoinLeague, LeagueInvitations, rememberLeague } from "./invitations";
+import { FreeAgentBrowser } from "./free-agents";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -59,6 +60,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
   useEffect(()=>{if(!db||!myMember)return;let active=true;let objectUrl="";db.storage.from("league-private").download("league-photo.webp").then(({data,error})=>{if(active&&data&&!error){objectUrl=URL.createObjectURL(data);setPhoto(objectUrl);}});return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);setPhoto("");};},[userId,myMember]);
   function dismissWelcome(){setWelcome(false);try{sessionStorage.setItem("pla-welcome-"+userId,"1");}catch{}}
   const [tab, setTab] = useState<Tab>("Overview");
+  const [playersView,setPlayersView]=useState<"stats"|"free">("stats");
   const [format, setFormat] = useState<"Head-to-Head" | "Rotisserie">("Head-to-Head");
   if(loading) return <main style={{padding:32}}>Loading league…</main>;
   if(!guest&&!league) return <main style={{minHeight:"80vh",display:"grid",justifyItems:"center",alignContent:"center",gap:20,padding:24}}>{db&&<JoinLeague client={db} onJoined={id=>{rememberLeague(sessionId,id);setLoading(true);loadLeague().catch(e=>setError(e.message)).finally(()=>setLoading(false));}}/>}<section className="panel" style={{maxWidth:520,width:"100%"}}><h1>Create your league</h1><p>12 owners · $260 auction · Head-to-Head + Rotisserie · Categories</p><form onSubmit={e=>{e.preventDefault();void createLeague();}}><label>League name<input style={{display:"block",width:"100%",margin:"12px 0"}} value={leagueName} onChange={e=>setLeagueName(e.target.value)} required minLength={3} maxLength={60}/></label><button className="primary" disabled={saving || !userId}>{saving?"Creating…":"Create League"}</button></form><p role="status">{error}</p><button className="subtle-button" onClick={()=>window.location.reload()}>Refresh league</button></section></main>;
@@ -102,11 +104,11 @@ function Dashboard({sessionId}:{sessionId:string}) {
 
           {tab === "Auction Room" && <><div className="page-title"><div className="eyebrow accent">DRAFT CENTER</div><h1>The auction room</h1><p className="subhead">12 owners · $260 starting budget · Open bidding</p></div><div className="auction-car-hero" role="img" aria-label="Red Porsche 928 GTS"><span>1990s · PORSCHE 928 GTS</span></div><img className="auction-jaws" src="/banners/jaws.webp" alt="Jaws parody artwork"/><AuctionRoom key={league?.id ?? "guest"} client={guest?null:db} leagueId={league?.id ?? null} season={2027}/></>}
 
-          {tab === "Players" && <PlayerDirectory />}
+          {tab === "Players" && <>{!guest&&db&&league&&<div className="toggle-row" style={{marginBottom:16}}><button className={playersView==="stats"?"primary":"toggle"} onClick={()=>setPlayersView("stats")}>Player statistics</button><button className={playersView==="free"?"primary":"toggle"} onClick={()=>setPlayersView("free")}>Free agents</button></div>}{playersView==="free"&&!guest&&db&&league?<FreeAgentBrowser key={league.id} client={db} leagueId={league.id} season={2027}/>:<PlayerDirectory/>}</>}
           {tab === "Draft Rankings" && <DraftRankings key="rankings" userId={userId} watchOnly={false} />}
           {tab === "My Watchlist" && <DraftRankings key="watchlist" userId={userId} watchOnly={true} />}
 
-          {tab === "My Team" && <MyTeam key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} />}
+          {tab === "My Team" && <MyTeam key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} onFreeAgents={()=>{setPlayersView("free");setTab("Players");}} />}
           {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div>{!guest&&db&&league&&myMember?.role==="commissioner"&&league.commissioner_id===userId&&<LeagueInvitations key={league.id} client={db} leagueId={league.id}/>}</>}
           {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
