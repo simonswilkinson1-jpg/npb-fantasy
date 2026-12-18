@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[0-9a-f]{64}$/;
+const replacementPattern = /^r_[0-9a-f]{64}$/;
 const authOptions = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 function response(body: unknown, status=200) {
@@ -44,7 +45,7 @@ async function authorize(request:Request) {
   }
   return {userId:user.id,admin,commissioner};
 }
-const safeError=/^(only the commissioner|invalid invitation|invitation (has already been|has expired|not found|label is too long)|invitations are unavailable|no additional owner slots|cannot join during|you already belong|league is full|team name (is already taken|must contain))/i;
+const safeError=/^(only the league commissioner|only the commissioner|confirm your account email|invalid replacement|replacement invitation|this replacement|this invitation is outdated|owner replacement is unavailable|replacement team|invalid invitation|invitation (has already been|has expired|not found|label is too long)|invitations are unavailable|no additional owner slots|cannot join during|you already belong|league is full|team name (is already taken|must contain))/i;
 function rpcError(error:{code?:string;message?:string}|null){
   if(!error)return;
   const message=String(error.message??"");
@@ -83,7 +84,13 @@ export async function POST(request:Request){
     const ctx=await authorize(request);
     if(input.action==="redeem"){
       const {token,team_name}=input;
-      if(typeof token!=="string"||!tokenPattern.test(token))throw new HttpError(400,"Invalid invitation link.");
+      if(typeof token!=="string"||(!tokenPattern.test(token)&&!replacementPattern.test(token)))throw new HttpError(400,"Invalid invitation link.");
+      if(replacementPattern.test(token)){
+        const result=await ctx.admin.rpc("csl_redeem_owner_replacement",{p_token_hash:hashToken(token),p_user_id:ctx.userId});
+        rpcError(result.error);
+        if(result.data?.success!==true||result.data?.replacement!==true)throw new HttpError(503,"Unable to confirm replacement. Retry the same invitation.");
+        return response(result.data);
+      }
       if(typeof team_name!=="string"||team_name.trim().length<1||team_name.trim().length>40)throw new HttpError(400,"Team name must contain 1 to 40 characters.");
       const result=await ctx.admin.rpc("csl_redeem_league_invitation",{p_token_hash:hashToken(token),p_user_id:ctx.userId,p_team_name:team_name.trim()});
       rpcError(result.error);
@@ -96,7 +103,7 @@ export async function POST(request:Request){
       const label=input.label;
       if(label!=null&&(typeof label!=="string"||label.length>80))throw new HttpError(400,"Invitation label must be 80 characters or fewer.");
       const token=randomBytes(32).toString("hex");
-      const result=await ctx.admin.rpc("csl_create_league_invitation",{p_league_id:leagueId,p_user_id:ctx.userId,p_token_hash:hashToken(token),p_label:typeof label==="string"?label.trim():null});
+      const result=await ctx.admin.rpc("csl_commissioner_create_invitation",{p_league_id:leagueId,p_user_id:ctx.userId,p_token_hash:hashToken(token),p_label:typeof label==="string"?label.trim():null});
       rpcError(result.error);
       if(result.data?.success!==true)throw new HttpError(503,"Unable to confirm invitation creation.");
       // The original token is returned once to the commissioner, never persisted.
@@ -104,7 +111,7 @@ export async function POST(request:Request){
     }
     if(input.action==="revoke"){
       const invitationId=requireUUID(input.invitation_id,"invitation");
-      const result=await ctx.admin.rpc("csl_revoke_league_invitation",{p_league_id:leagueId,p_user_id:ctx.userId,p_invitation_id:invitationId});
+      const result=await ctx.admin.rpc("csl_commissioner_revoke_invitation",{p_league_id:leagueId,p_user_id:ctx.userId,p_invitation_id:invitationId});
       rpcError(result.error);
       if(result.data?.success!==true)throw new HttpError(503,"Unable to confirm the revocation.");
       return response({success:true,status:"revoked"});
