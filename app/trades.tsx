@@ -134,7 +134,7 @@ export default function Trades({ client, leagueId, season }: Props) {
         <PlayerList title={`${teamName(t.proposer_team_id)} sends`} players={t.offered} />
         <PlayerList title={`${teamName(t.recipient_team_id)} sends`} players={t.requested} />
       </div>
-      {t.status === "stale" && <small className="muted">A player's ownership has changed. This offer cannot be accepted.</small>}
+      {t.status === "stale" && <small className="muted">Player ownership or team control has changed. This offer cannot be accepted.</small>}
       {t.status === "pending" && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
         {mine ? <button className="toggle" disabled={!canAct} onClick={() => respond(t, "withdraw")}>Withdraw</button> : <>
           <button className="primary" disabled={!canAct} onClick={() => respond(t, "accept")}>Accept trade</button>

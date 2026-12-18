@@ -8,6 +8,7 @@ import AuctionRoom from "./auction-room";
 import { JoinLeague, LeagueInvitations, rememberLeague } from "./invitations";
 import { FreeAgentBrowser } from "./free-agents";
 import Trades from "./trades";
+import Commissioner from "./commissioner";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -15,8 +16,8 @@ const db = url && key ? createClient(url,key) : null;
 type League = { id:string; name:string; commissioner_id:string; owner_limit:number; auction_budget:number };
 type Member = { user_id:string; team_name:string; role:string; auction_budget_remaining:number };
 
-type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings";
-const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings"];
+type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings" | "Commissioner";
+const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings", "Commissioner"];
 
 export default function Home() { return <AuthGate>{(id:string)=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
 
@@ -73,7 +74,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
         <div className="brand"><div className="brand-mark">⚔</div><div><strong>NPB FANTASY</strong><span>CLARK STREET LEAGUE JAPAN</span></div></div>
         <div className="league-switch"><span className="eyebrow">YOUR LEAGUE</span><strong>{currentName}</strong><small>12-team · Auction</small></div>
         <nav aria-label="Main navigation">
-          {tabs.map((item, i) => guest&&["My Team","Trades","My Watchlist","Settings"].includes(item)?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","▤","🏆","⚙"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
+          {tabs.map((item, i) => (guest&&["My Team","Trades","My Watchlist","Settings"].includes(item))||(item==="Commissioner"&&(guest||myMember?.role!=="commissioner"||league?.commissioner_id!==userId))?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","▤","🏆","⚙","⚑"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
         </nav>
         <div className="sidebar-bottom"><div className="avatar">YW</div><div><strong>{myMember?.team_name || (guest?"Guest":"Your Team")}</strong><small>{myMember?.role || (guest?"Read-only preview":"Owner")}</small></div><span className="more">···</span></div>
       </aside>
@@ -114,6 +115,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
           {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div>{!guest&&db&&league&&myMember?.role==="commissioner"&&league.commissioner_id===userId&&<LeagueInvitations key={league.id} client={db} leagueId={league.id}/>}</>}
           {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
+          {tab === "Commissioner" && !guest && db && league && myMember?.role==="commissioner" && league.commissioner_id===userId && <Commissioner key={league.id} client={db} leagueId={league.id} season={2027} onTeamsChanged={()=>void loadLeague().catch(e=>setError(e.message))} onAuction={()=>setTab("Auction Room")} onInvitations={()=>setTab("League")} onTrades={()=>setTab("Trades")}/>}
           {tab === "Settings" && <><div className="page-title"><div className="eyebrow accent">COMMISSIONER DESK</div><h1>League settings</h1><p className="subhead">Configure the rules that shape your season.</p></div><div className="settings-grid"><Setting label="League size" value="12 owners"/><Setting label="Draft format" value="Auction draft"/><Setting label="Auction budget" value="$260 per owner"/><Setting label="Scoring" value="Modified 5×5: OBP, HR, R, RBI, SB / IP, K, ERA, WHIP, SVH"/><Setting label="Competition formats" value="Head-to-Head + Rotisserie"/><Setting label="Roster size" value="22 players"/></div><div className="panel"><h3>Default roster construction</h3><div className="roster-grid">{["C · 1","1B · 1","2B · 1","3B · 1","SS · 1","OF · 3","UTIL · 1","SP · 5","RP · 3","BENCH · 5"].map(x=><span key={x}>{x}</span>)}</div><p className="muted small-note">Roster and auction rules are initial defaults and will become commissioner-editable.</p></div></>}
         </div>
       </section>

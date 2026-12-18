@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-const tokenPattern=/^[0-9a-f]{64}$/;
+const tokenPattern=/^(?:r_)?[0-9a-f]{64}$/;
 export const INVITATION_STORAGE="csl-pending-invitation";
 export function invitationToken(value:string):string|null{
   const clean=value.trim();
@@ -116,26 +116,27 @@ export function JoinLeague({client,initialToken="",onJoined,onCancel}:{client:Su
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
+  const replacement=invitationToken(link)?.startsWith("r_")===true;
   async function join(){
     if(pending.current)return;
     const token=invitationToken(link);
     if(!token){setError("Paste a valid invitation link or code.");return;}
-    if(!team.trim()||team.trim().length>40){setError("Choose a team name with 1 to 40 characters.");return;}
+    if(!replacement&&(!team.trim()||team.trim().length>40)){setError("Choose a team name with 1 to 40 characters.");return;}
     pending.current=true;setBusy(true);setError("");
     try{
-      const result=await api(client,undefined,{action:"redeem",token,team_name:team.trim()});
+      const result=await api(client,undefined,{action:"redeem",token,...(replacement?{}:{team_name:team.trim()})});
       if(result.success!==true||typeof result.league_id!=="string")throw new Error("Unable to confirm registration. Retry the same link.");
       onJoined(result.league_id);
     }catch(e){setError(e instanceof Error?e.message:"Unable to join league.");}
     finally{pending.current=false;setBusy(false);}
   }
   return <section className="panel" style={{width:"100%",maxWidth:540,padding:24}}>
-    <h2>Join a league</h2>
-    <p>{initialToken?"Choose your team name to redeem your private invitation.":"Have an invitation from your commissioner? Paste it below."}</p>
+    <h2>{replacement?"Accept existing team":"Join a league"}</h2>
+    <p>{replacement?"This private invitation transfers an existing team to your verified email. Its name, roster and history are preserved.":initialToken?"Choose your team name to redeem your private invitation.":"Have an invitation from your commissioner? Paste it below."}</p>
     <form onSubmit={e=>{e.preventDefault();void join();}} style={{display:"grid",gap:12,marginTop:18}}>
       {!initialToken&&<label>Invitation link<input style={{display:"block",width:"100%"}} value={link} onChange={e=>setLink(e.target.value)} placeholder="Paste your invitation link" required autoComplete="off" spellCheck={false}/></label>}
-      <label>Team name<input style={{display:"block",width:"100%"}} value={team} onChange={e=>setTeam(e.target.value)} maxLength={40} required placeholder="Your team name"/></label>
-      <button type="submit" className="primary" disabled={busy||!team.trim()}>{busy?"Joining…":"Join league"}</button>
+      {!replacement&&<label>Team name<input style={{display:"block",width:"100%"}} value={team} onChange={e=>setTeam(e.target.value)} maxLength={40} required placeholder="Your team name"/></label>}
+      <button type="submit" className="primary" disabled={busy||(!replacement&&!team.trim())}>{busy?"Please wait…":replacement?"Accept team":"Join league"}</button>
     </form>
     {error&&<p role="alert" style={{color:"#952d32"}}>{error}</p>}
     {onCancel&&<button type="button" className="subtle-button" disabled={busy} onClick={onCancel}>Cancel invitation</button>}
