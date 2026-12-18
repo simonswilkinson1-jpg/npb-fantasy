@@ -7,6 +7,7 @@ import MyTeam from "./my-team";
 import AuctionRoom from "./auction-room";
 import { JoinLeague, LeagueInvitations, rememberLeague } from "./invitations";
 import { FreeAgentBrowser } from "./free-agents";
+import Trades from "./trades";
 import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -14,8 +15,8 @@ const db = url && key ? createClient(url,key) : null;
 type League = { id:string; name:string; commissioner_id:string; owner_limit:number; auction_budget:number };
 type Member = { user_id:string; team_name:string; role:string; auction_budget_remaining:number };
 
-type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings";
-const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings"];
+type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings";
+const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings"];
 
 export default function Home() { return <AuthGate>{(id:string)=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
 
@@ -72,7 +73,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
         <div className="brand"><div className="brand-mark">⚔</div><div><strong>NPB FANTASY</strong><span>CLARK STREET LEAGUE JAPAN</span></div></div>
         <div className="league-switch"><span className="eyebrow">YOUR LEAGUE</span><strong>{currentName}</strong><small>12-team · Auction</small></div>
         <nav aria-label="Main navigation">
-          {tabs.map((item, i) => guest&&["My Team","My Watchlist","Settings"].includes(item)?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","★","☆","⇄","▤","🏆","⚙"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
+          {tabs.map((item, i) => guest&&["My Team","Trades","My Watchlist","Settings"].includes(item)?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","▤","🏆","⚙"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
         </nav>
         <div className="sidebar-bottom"><div className="avatar">YW</div><div><strong>{myMember?.team_name || (guest?"Guest":"Your Team")}</strong><small>{myMember?.role || (guest?"Read-only preview":"Owner")}</small></div><span className="more">···</span></div>
       </aside>
@@ -105,6 +106,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
           {tab === "Auction Room" && <><div className="page-title"><div className="eyebrow accent">DRAFT CENTER</div><h1>The auction room</h1><p className="subhead">12 owners · $260 starting budget · Open bidding</p></div><div className="auction-car-hero" role="img" aria-label="Red Porsche 928 GTS"><span>1990s · PORSCHE 928 GTS</span></div><img className="auction-jaws" src="/banners/jaws.webp" alt="Jaws parody artwork"/><AuctionRoom key={league?.id ?? "guest"} client={guest?null:db} leagueId={league?.id ?? null} season={2027}/></>}
 
           {tab === "Players" && <>{!guest&&db&&league&&<div className="toggle-row" style={{marginBottom:16}}><button className={playersView==="stats"?"primary":"toggle"} onClick={()=>setPlayersView("stats")}>Player statistics</button><button className={playersView==="free"?"primary":"toggle"} onClick={()=>setPlayersView("free")}>Free agents</button></div>}{playersView==="free"&&!guest&&db&&league?<FreeAgentBrowser key={league.id} client={db} leagueId={league.id} season={2027}/>:<PlayerDirectory/>}</>}
+          {tab === "Trades" && !guest && db && league && <Trades key={league.id} client={db} leagueId={league.id} season={2027} />}
           {tab === "Draft Rankings" && <DraftRankings key="rankings" userId={userId} watchOnly={false} />}
           {tab === "My Watchlist" && <DraftRankings key="watchlist" userId={userId} watchOnly={true} />}
 
