@@ -203,7 +203,6 @@ function RotoStandings({ data }: { data: ScoringData }) {
 
 function KasdinIndex({data}:{data:ScoringData}) {
   const [selected,setSelected]=useState("");
-  const [display,setDisplay]=useState<"ranks"|"totals">("ranks");
   const history=data.kasdin??[];
   const snapshot=history.find(h=>h.week_start===selected)??history.at(-1);
   const previous=snapshot?history[history.findIndex(h=>h.week_start===snapshot.week_start)-1]:undefined;
@@ -220,13 +219,9 @@ function KasdinIndex({data}:{data:ScoringData}) {
             {history.map(h=><option key={h.week_start} value={h.week_start}>{periodName(h.week_start)} · through {h.through_date}</option>)}
           </select>
         </label>
-        <div className="toggle-row" style={{margin:0}}>
-          <button className={display==="ranks"?"toggle active-toggle":"toggle"} aria-pressed={display==="ranks"} onClick={()=>setDisplay("ranks")}>Category ranks</button>
-          <button className={display==="totals"?"toggle active-toggle":"toggle"} aria-pressed={display==="totals"} onClick={()=>setDisplay("totals")}>Season totals</button>
-        </div>
       </div>
       {!snapshot.complete?<p role="alert">This stored snapshot is incomplete. Refresh or contact the commissioner.</p>:<>
-        <p className="muted" style={{marginTop:12}}>Season totals through <strong>{snapshot.through_date}</strong> (Japan time). Ties share a rank; undefined categories remain pending.</p>
+        <p className="muted" style={{marginTop:12}}>Season totals through <strong>{snapshot.through_date}</strong> (Japan time). Category rank is shown in parentheses. Ties share a rank; undefined categories remain pending.</p>
         <div className="table-wrap">
           <table className="scoring-table roto-table" aria-label="Kasdin Index season-to-date rankings">
             <thead><tr><th>Rank</th><th>Team</th><th>Index</th><th>Change</th>{cats.map(c=><th key={c}>{c}</th>)}</tr></thead>
@@ -238,7 +233,9 @@ function KasdinIndex({data}:{data:ScoringData}) {
                 <td><strong>{row.index??"—"}</strong></td>
                 <td><span style={{color:move!==null&&move>0?"#28633f":move!==null&&move<0?"#962b32":undefined}} aria-label={move===null?"No comparison":move>0?`Up ${move} ranks`:move<0?`Down ${-move} ranks`:"No change"}>{move===null?"—":move>0?`↑ ${move}`:move<0?`↓ ${-move}`:"0"}</span></td>
                 {cats.map(c=><td key={c}>
-                  {display==="ranks"?<strong style={row.category_ranks?.[c]===1?{color:"#28633f"}:undefined}>{row.category_ranks?.[c]??"—"}</strong>:<strong>{formatStatistic(c,row.category_statistics?.[c])}</strong>}
+                  <strong>{formatStatistic(c,row.category_statistics?.[c])}</strong>{" "}
+                  <span style={{color:row.category_ranks?.[c]===1?"#28633f":"var(--muted)",fontWeight:row.category_ranks?.[c]===1?700:400}}
+                    aria-label={row.category_ranks?.[c]==null?"Rank pending":`Rank ${row.category_ranks[c]}`}>({row.category_ranks?.[c]??"—"})</span>
                 </td>)}
               </tr>;
             })}</tbody>
