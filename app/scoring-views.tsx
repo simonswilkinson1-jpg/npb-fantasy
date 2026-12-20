@@ -6,7 +6,7 @@ import {
   categories, dateInTimezone, defaultPeriod, formatStatistic, headToHeadStandings,
   innings, matchupStatus, kasdinMovement,
 } from "./scoring-model";
-import type { Format, Matchup, Period, ScoringData } from "./scoring-model";
+import type { Format, KasdinDisplayRow, Matchup, Period, ScoringData } from "./scoring-model";
 
 type Props = {
   client: SupabaseClient | null;
@@ -201,13 +201,50 @@ function RotoStandings({ data }: { data: ScoringData }) {
   </section>;
 }
 
+type KasdinSort = { column: string; ascending: boolean };
+
+function sortKasdinRows(
+  rows: readonly KasdinDisplayRow[],
+  names: ReadonlyMap<string,string>,
+  previous: ReadonlyMap<string,KasdinDisplayRow>,
+  sort: KasdinSort,
+): KasdinDisplayRow[] {
+  function value(row: KasdinDisplayRow): number | string | null {
+    switch (sort.column) {
+      case "Rank": return row.rank;
+      case "Team": return names.get(row.team_id) ?? "Unlisted team";
+      case "Index": return row.index;
+      case "Change": return kasdinMovement(row,previous.get(row.team_id));
+      default: return row.category_statistics?.[sort.column] ?? null;
+    }
+  }
+  const byName = (a: KasdinDisplayRow,b: KasdinDisplayRow) =>
+    (names.get(a.team_id) ?? "Unlisted team").localeCompare(names.get(b.team_id) ?? "Unlisted team",undefined,{numeric:true}) || a.team_id.localeCompare(b.team_id);
+  return [...rows].sort((a,b)=>{
+    const x=value(a),y=value(b);
+    // Pending or missing values always appear last, in either direction.
+    if(x===null && y!==null)return 1;
+    if(x!==null && y===null)return -1;
+    const cmp=typeof x==="number"&&typeof y==="number"?x-y:
+      typeof x==="string"&&typeof y==="string"?x.localeCompare(y,undefined,{numeric:true}):0;
+    return (sort.ascending?cmp:-cmp) || (a.rank??999)-(b.rank??999) || byName(a,b);
+  });
+}
+
 function KasdinIndex({data}:{data:ScoringData}) {
   const [selected,setSelected]=useState("");
+  const [sort,setSort]=useState<KasdinSort>({column:"Rank",ascending:true});
   const history=data.kasdin??[];
   const snapshot=history.find(h=>h.week_start===selected)??history.at(-1);
   const previous=snapshot?history[history.findIndex(h=>h.week_start===snapshot.week_start)-1]:undefined;
   const nameMap=new Map(data.teams.map(t=>[t.id,t.team_name]));
   const cats=["OBP","HR","R","RBI","SB","IP","K","ERA","WHIP","SVH"];
+  const previousRows=new Map((previous?.complete?previous.teams:[]).map(row=>[row.team_id,row]));
+  const sortedTeams=sortKasdinRows(snapshot?.teams??[],nameMap,previousRows,sort);
+  function selectSort(column:string) {
+    setSort(old=>({column,ascending:old.column===column?!old.ascending:
+      ["Rank","Team","Index","ERA","WHIP"].includes(column)}));
+  }
   const periodName=(date:string)=>data.periods.find(p=>p.start_date===date)?.period_name??date;
   return <section className="panel" style={{marginTop:16}}>
     <div className="panel-top"><h3>Kasdin Index</h3>{snapshot?.complete&&<span className="status-chip">SEASON TO DATE</span>}</div>
@@ -221,13 +258,18 @@ function KasdinIndex({data}:{data:ScoringData}) {
         </label>
       </div>
       {!snapshot.complete?<p role="alert">This stored snapshot is incomplete. Refresh or contact the commissioner.</p>:<>
-        <p className="muted" style={{marginTop:12}}>Season totals through <strong>{snapshot.through_date}</strong> (Japan time). Category rank is shown in parentheses. Ties share a rank; undefined categories remain pending.</p>
+        <p className="muted" style={{marginTop:12}}>Season totals through <strong>{snapshot.through_date}</strong> (Japan time). Category rank is shown in parentheses. Click any column heading to sort. Ties share a rank; undefined categories remain pending.</p>
         <div className="table-wrap">
           <table className="scoring-table roto-table" aria-label="Kasdin Index season-to-date rankings">
-            <thead><tr><th>Rank</th><th>Team</th><th>Index</th><th>Change</th>{cats.map(c=><th key={c}>{c}</th>)}</tr></thead>
-            <tbody>{snapshot.teams.map(row=>{
-              const prior=previous?.complete?previous.teams.find(t=>t.team_id===row.team_id):undefined;
-              const move=kasdinMovement(row,prior);
+            <thead><tr>{["Rank","Team","Index","Change",...cats].map(column=>
+              <th key={column} scope="col" aria-sort={sort.column===column?(sort.ascending?"ascending":"descending"):undefined}>
+                <button type="button" onClick={()=>selectSort(column)} title={`Sort by ${column}`}
+                  style={{background:"transparent",border:0,padding:0,color:"inherit",font:"inherit",cursor:"pointer",whiteSpace:"nowrap"}}>
+                  {column} <span aria-hidden="true" style={{color:sort.column===column?"#962b32":"var(--muted)"}}>{sort.column===column?(sort.ascending?"↑":"↓"):"↕"}</span>
+                </button>
+              </th>)}</tr></thead>
+            <tbody>{sortedTeams.map(row=>{
+              const move=kasdinMovement(row,previousRows.get(row.team_id));
               return <tr key={row.team_id}>
                 <td>{row.rank??"—"}</td><td><strong>{nameMap.get(row.team_id)??"Unlisted team"}</strong></td>
                 <td><strong>{row.index??"—"}</strong></td>
