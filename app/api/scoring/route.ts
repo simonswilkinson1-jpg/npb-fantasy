@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { kasdinHistory } from "../../scoring-model";
-import type { KasdinPenalty, KasdinRow, Matchup, Period, RotoRow, ScoringSettings, Team } from "../../scoring-model";
+import { kasdinHistory, dateInTimezone } from "../../scoring-model";
+import type { LivePeriod, DailyTeam, KasdinPenalty, KasdinRow, Matchup, Period, RotoRow, ScoringSettings, Team } from "../../scoring-model";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,6 +22,8 @@ export async function GET(request: Request) {
   const leagueId = query.get("league_id") ?? "";
   const seasonText = query.get("season") ?? "";
   const season = Number(seasonText);
+  const liveView = query.get("view")==="live";
+  const liveDetailView = query.get("view")==="live-detail";
   if (!uuid.test(leagueId) || !/^\d{4}$/.test(seasonText) || season < 1900) {
     return response({ error: "Invalid league or season." }, 400);
   }
@@ -52,6 +54,37 @@ export async function GET(request: Request) {
 
     // This client lives only in this server route; the key is never returned.
     const admin = createClient(url, serviceKey, { auth: authOptions });
+    if(liveDetailView){
+      const week=query.get("week_start")??"",home=query.get("home_team_id")??"";
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!uuid.test(home)||!week.startsWith(seasonText+"-"))
+        return response({error:"Invalid matchup or scoring period."},400);
+      const result=await admin.from("csl_live_scoring_periods")
+        .select("week_start,through_date,is_final,team_statistics,matchups,updated_at,daily_players")
+        .eq("league_id",leagueId).eq("season",season).eq("week_start",week).maybeSingle();
+      if(result.error)return response({error:"Unable to load daily scoring. Please retry."},503);
+      if(!result.data)return response({error:"No daily scoring has been published for this period."},404);
+      const row=result.data as LivePeriod&{daily_players:Record<string,Record<string,DailyTeam>>};
+      const matchup=row.matchups.find(m=>m.home_team_id===home);
+      if(!matchup)return response({error:"Matchup not found."},404);
+      const ids=[matchup.home_team_id,matchup.away_team_id];
+      const today=dateInTimezone("Asia/Tokyo");
+      const current=row.daily_players[today];
+      const daily=current?{[today]:Object.fromEntries(ids.filter(id=>current[id]).map(id=>[id,current[id]]))}:{};
+      const players=[...new Set(Object.values(daily).flatMap(t=>Object.values(t).flatMap(day=>day.players.map(p=>p.player_id))))];
+      const playerNames:Record<string,string>={};
+      for(let offset=0;offset<players.length;offset+=100){
+        const names=await admin.from("npb_players").select("player_id,name").in("player_id",players.slice(offset,offset+100));
+        if(names.error)return response({error:"Unable to load player names. Please retry."},503);
+        for(const player of names.data??[])playerNames[player.player_id]=player.name;
+      }
+      const stillMember=await userClient.from("league_members").select("id")
+        .eq("league_id",leagueId).eq("user_id",identity.data.user.id).maybeSingle();
+      if(stillMember.error)return response({error:"Unable to verify league membership."},503);
+      if(!stillMember.data)return response({error:"You are not a member of this league."},403);
+      return response({week_start:row.week_start,through_date:row.through_date,is_final:row.is_final,updated_at:row.updated_at,
+        matchups:[matchup],team_statistics:Object.fromEntries(ids.map(id=>[id,row.team_statistics[id]])),
+        daily_players:daily,player_names:playerNames});
+    }
     const [settings, teams, periods, roto] = await Promise.all([
       admin.from("csl_test_settings").select("batting_rate,saves_category,league_timezone")
         .eq("league_id", leagueId).eq("season", season).maybeSingle(),
@@ -59,7 +92,7 @@ export async function GET(request: Request) {
       admin.from("csl_test_scoring_periods")
         .select("period_number,period_name,start_date,end_date,minimum_pitching_outs")
         .eq("league_id", leagueId).eq("season", season).order("start_date"),
-      admin.from("csl_test_roto")
+      liveView ? Promise.resolve({data:[],error:null}) : admin.from("csl_test_roto")
         .select("team_id,overall_rank,total_points,category_points,category_statistics,updated_at")
         .eq("league_id", leagueId).eq("season", season).order("overall_rank").order("team_id"),
     ]);
@@ -80,6 +113,19 @@ export async function GET(request: Request) {
       const page = result.data as Matchup[];
       matchups.push(...page);
       if (page.length < pageSize) break;
+    }
+
+    if (liveView) {
+      const live = await admin.from("csl_live_scoring_periods")
+        .select("week_start,through_date,is_final,team_statistics,matchups,updated_at")
+        .eq("league_id",leagueId).eq("season",season).order("week_start");
+      const stillMember = await userClient.from("league_members").select("id")
+        .eq("league_id", leagueId).eq("user_id", identity.data.user.id).maybeSingle();
+      if (stillMember.error) return response({error:"Unable to verify league membership."},503);
+      if (!stillMember.data) return response({error:"You are not a member of this league."},403);
+      return response({season,settings:settings.data as ScoringSettings|null,teams:teams.data as Team[],
+        periods:periods.data as Period[],matchups,live:live.error?[]:live.data as LivePeriod[],
+        liveAvailable:!live.error,viewer_team_id:stillMember.data.id});
     }
 
     // The index is an optional read-only historical dataset. An unavailable
