@@ -16,13 +16,14 @@ type Props = {
   view: "Matchups" | "Standings";
   format: Format;
   onFormatChange: (format: Format) => void;
+  preseason?: boolean;
 };
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; data: ScoringData }
   | { status: "error"; message: string };
 
-export default function ScoringViews({ client, leagueId, season, guest, view, format, onFormatChange }: Props) {
+export default function ScoringViews({ client, leagueId, season, guest, view, format, onFormatChange, preseason = false }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [refresh, setRefresh] = useState(0);
   const [selectedPeriod, setSelectedPeriod] = useState("");
@@ -40,6 +41,7 @@ export default function ScoringViews({ client, leagueId, season, guest, view, fo
           return;
         }
         const params = new URLSearchParams({ league_id: leagueId!, season: String(season) });
+        if (preseason) params.set("preseason", "1");
         const result = await fetch(`/api/scoring?${params}`, {
           headers: { Authorization: `Bearer ${data.session.access_token}` },
           cache: "no-store", signal: controller.signal,
@@ -55,7 +57,7 @@ export default function ScoringViews({ client, leagueId, season, guest, view, fo
     }
     void load();
     return () => controller.abort();
-  }, [client, leagueId, season, guest, refresh]);
+  }, [client, leagueId, season, guest, refresh, preseason]);
 
   const heading = view === "Matchups" ? "SCORING PERIODS" : "LEAGUE TABLE";
   return <>

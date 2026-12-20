@@ -5,9 +5,9 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {categories,dateInTimezone,formatStatistic,innings,livePeriodMatchups,matchupStatus} from "./scoring-model";
 import type {DailyTeam,LiveData,LiveMatchupDetail,LivePeriod,Matchup,Period} from "./scoring-model";
 
-type Props={client:SupabaseClient|null;leagueId:string|null;season:number;guest:boolean};
+type Props={client:SupabaseClient|null;leagueId:string|null;season:number;guest:boolean;previewDate?:string};
 const timeJapan=(value:string)=>new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tokyo",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(new Date(value));
-export default function LiveScoring({client,leagueId,season,guest}:Props){
+export default function LiveScoring({client,leagueId,season,guest,previewDate}:Props){
  const [data,setData]=useState<LiveData|null>(null);
  const [error,setError]=useState("");
  const [refreshing,setRefreshing]=useState(false);
@@ -29,6 +29,7 @@ export default function LiveScoring({client,leagueId,season,guest}:Props){
     if(!active||current!==requestId)return;
     if(authError||!auth.session){setData(null);throw Error("Sign in again to view scoring.");}
     const params=new URLSearchParams({league_id:leagueId!,season:String(season),view:"live"});
+    if(previewDate)params.set("preseason","1");
     const res=await fetch("/api/scoring?"+params,{headers:{Authorization:"Bearer "+auth.session.access_token},cache:"no-store",signal:controller.signal});
     const body=await res.json();
     if(!active||current!==requestId)return;
@@ -44,9 +45,9 @@ export default function LiveScoring({client,leagueId,season,guest}:Props){
   const focus=()=>{if(document.visibilityState==="visible")void load();};
   document.addEventListener("visibilitychange",focus);
   return()=>{active=false;inFlight?.abort();window.clearInterval(timer);document.removeEventListener("visibilitychange",focus);reload.current=()=>{};};
- },[client,leagueId,season,guest]);
+ },[client,leagueId,season,guest,previewDate]);
  const settings=data?.settings;
- const today=dateInTimezone(settings?.league_timezone??"Asia/Tokyo");
+ const today=previewDate??dateInTimezone(settings?.league_timezone??"Asia/Tokyo");
  const period=data?.periods.find(p=>p.start_date<=today&&today<=p.end_date);
  const upcoming=data?.periods.find(p=>p.start_date>today);
  const snapshot=period&&data?.live.find(l=>l.week_start===period.start_date);
@@ -63,7 +64,7 @@ export default function LiveScoring({client,leagueId,season,guest}:Props){
      </div>
      <button className="toggle" disabled={refreshing} onClick={()=>reload.current()}>{refreshing?"Checking…":"Refresh scores"}</button>
     </div>
-    <p className="muted" style={{margin:0}}>Automatically checks for new scores every minute while this page is open. Scores will reflect hourly processing once the data feed is enabled.</p>
+    <p className="muted" style={{margin:0}}>{previewDate?"Read-only synthetic results for the selected completed scoring period.":"Automatically checks for new scores every minute while this page is open. Scores will reflect hourly processing once the data feed is enabled."}</p>
     {lastChecked&&<small className="muted">Last checked: {timeJapan(lastChecked)}</small>}
     {error&&<p role="alert" style={{color:"#962b32",margin:0}}>{error}{data?" — showing the last successfully loaded results.":""}</p>}
     {period&&<><strong>{period.period_name} · {period.start_date} to {period.end_date}</strong>
@@ -88,7 +89,7 @@ export default function LiveScoring({client,leagueId,season,guest}:Props){
       })}
      </div>
      {selectedMatch&&period&&client&&leagueId&&<MatchupDetail key={period.start_date+":"+selectedMatch.home_team_id} client={client} leagueId={leagueId} season={season}
-       period={period} matchup={selectedMatch} snapshot={snapshot} home={names.get(selectedMatch.home_team_id)??"Unlisted team"}
+       previewDate={previewDate} period={period} matchup={selectedMatch} snapshot={snapshot} home={names.get(selectedMatch.home_team_id)??"Unlisted team"}
        away={names.get(selectedMatch.away_team_id)??"Unlisted team"} categoryList={categories(settings)}
        own={data!.viewer_team_id===selectedMatch.home_team_id||data!.viewer_team_id===selectedMatch.away_team_id}/>}
      {snapshot&&<p className="muted small-note">{!snapshot.is_final?"Provisional scores can change. ":""}The minimum-innings rule is applied to ERA and WHIP when the scoring period is finalized.</p>}
@@ -120,9 +121,9 @@ function LiveMatchup({matchup,snapshot,home,away,categoryList,own}:{matchup:Matc
  </section>;
 }
 
-function MatchupDetail({client,leagueId,season,period,matchup,snapshot,home,away,categoryList,own}:{client:SupabaseClient;leagueId:string;season:number;period:Period;matchup:Matchup;snapshot?:LivePeriod;home:string;away:string;categoryList:string[];own:boolean}){
+function MatchupDetail({client,leagueId,season,period,matchup,snapshot,home,away,categoryList,own,previewDate}:{client:SupabaseClient;previewDate?:string;leagueId:string;season:number;period:Period;matchup:Matchup;snapshot?:LivePeriod;home:string;away:string;categoryList:string[];own:boolean}){
  const [detail,setDetail]=useState<LiveMatchupDetail|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(false),[attempt,setAttempt]=useState(0);
- const date=dateInTimezone("Asia/Tokyo");
+ const date=previewDate??dateInTimezone("Asia/Tokyo");
  const homeId=matchup.home_team_id;
  const lastUpdated=snapshot?.updated_at;
  useEffect(()=>{
@@ -135,6 +136,7 @@ function MatchupDetail({client,leagueId,season,period,matchup,snapshot,home,away
     if(controller.signal.aborted)return;
     if(authError||!auth.session){setDetail(null);throw Error("Sign in again to view daily player scoring.");}
     const params=new URLSearchParams({view:"live-detail",league_id:leagueId,season:String(season),week_start:period.start_date,home_team_id:homeId});
+    if(previewDate){params.set("preseason","1");params.set("preview_date",previewDate);}
     const response=await fetch("/api/scoring?"+params,{headers:{Authorization:"Bearer "+auth.session.access_token},cache:"no-store",signal:controller.signal});
     const body=await response.json();
     if(controller.signal.aborted)return;
@@ -144,7 +146,7 @@ function MatchupDetail({client,leagueId,season,period,matchup,snapshot,home,away
    finally{if(!controller.signal.aborted)setLoading(false);}
   }
   void load();return()=>controller.abort();
- },[client,leagueId,season,period.start_date,homeId,lastUpdated,attempt,date]);
+ },[client,leagueId,season,period.start_date,homeId,lastUpdated,attempt,date,previewDate]);
  const currentDetail=detail&&snapshot&&Date.parse(detail.updated_at)>=Date.parse(snapshot.updated_at)?detail:null;
  const shown=currentDetail??snapshot;
  const m=currentDetail?.matchups[0]?{...currentDetail.matchups[0],week_start:period.start_date}:matchup;
