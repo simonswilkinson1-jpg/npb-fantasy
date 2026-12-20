@@ -18,7 +18,7 @@ type League = { id:string; name:string; commissioner_id:string; owner_limit:numb
 type Member = { user_id:string; team_name:string; role:string; auction_budget_remaining:number };
 
 type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Live Scoring" | "Standings" | "Past Champions" | "Settings" | "Commissioner";
-const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Live Scoring", "Standings", "Past Champions", "Settings", "Commissioner"];
+const tabs: Tab[] = ["Overview", "My Team", "Live Scoring", "Standings", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Past Champions", "Settings", "Commissioner"];
 
 export default function Home() { return <AuthGate>{(id:string)=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
 
@@ -75,7 +75,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
         <div className="brand"><div className="brand-mark">⚔</div><div><strong>NPB FANTASY</strong><span>CLARK STREET LEAGUE JAPAN</span></div></div>
         <div className="league-switch"><span className="eyebrow">YOUR LEAGUE</span><strong>{currentName}</strong><small>12-team · Auction</small></div>
         <nav aria-label="Main navigation">
-          {tabs.map((item, i) => (guest&&["My Team","Trades","My Watchlist","Settings"].includes(item))||(item==="Commissioner"&&(guest||myMember?.role!=="commissioner"||league?.commissioner_id!==userId))?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","◷","▤","🏆","⚙","⚑"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
+          {tabs.map((item, i) => (guest&&["My Team","Trades","My Watchlist","Settings"].includes(item))||(item==="Commissioner"&&(guest||myMember?.role!=="commissioner"||league?.commissioner_id!==userId))?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◷","▤","◎","＄","⌕","⇆","★","☆","⇄","🏆","⚙","⚑"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
         </nav>
         <div className="sidebar-bottom"><div className="avatar">YW</div><div><strong>{myMember?.team_name || (guest?"Guest":"Your Team")}</strong><small>{myMember?.role || (guest?"Read-only preview":"Owner")}</small></div><span className="more">···</span></div>
       </aside>
