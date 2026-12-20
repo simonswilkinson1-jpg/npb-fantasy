@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect } from "react";
 import AuthGate from "./auth-gate";
 import ScoringViews from "./scoring-views";
+import LiveScoring from "./live-scoring";
 import MyTeam from "./my-team";
 import AuctionRoom from "./auction-room";
 import { JoinLeague, LeagueInvitations, rememberLeague } from "./invitations";
@@ -16,8 +17,8 @@ const db = url && key ? createClient(url,key) : null;
 type League = { id:string; name:string; commissioner_id:string; owner_limit:number; auction_budget:number };
 type Member = { user_id:string; team_name:string; role:string; auction_budget_remaining:number };
 
-type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Standings" | "Past Champions" | "Settings" | "Commissioner";
-const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Standings", "Past Champions", "Settings", "Commissioner"];
+type Tab = "Overview" | "My Team" | "League" | "Auction Room" | "Players" | "Trades" | "Draft Rankings" | "My Watchlist" | "Matchups" | "Live Scoring" | "Standings" | "Past Champions" | "Settings" | "Commissioner";
+const tabs: Tab[] = ["Overview", "My Team", "League", "Auction Room", "Players", "Trades", "Draft Rankings", "My Watchlist", "Matchups", "Live Scoring", "Standings", "Past Champions", "Settings", "Commissioner"];
 
 export default function Home() { return <AuthGate>{(id:string)=><Dashboard key={id||"guest"} sessionId={id}/>}</AuthGate>; }
 
@@ -74,7 +75,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
         <div className="brand"><div className="brand-mark">⚔</div><div><strong>NPB FANTASY</strong><span>CLARK STREET LEAGUE JAPAN</span></div></div>
         <div className="league-switch"><span className="eyebrow">YOUR LEAGUE</span><strong>{currentName}</strong><small>12-team · Auction</small></div>
         <nav aria-label="Main navigation">
-          {tabs.map((item, i) => (guest&&["My Team","Trades","My Watchlist","Settings"].includes(item))||(item==="Commissioner"&&(guest||myMember?.role!=="commissioner"||league?.commissioner_id!==userId))?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","▤","🏆","⚙","⚑"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
+          {tabs.map((item, i) => (guest&&["My Team","Trades","My Watchlist","Settings"].includes(item))||(item==="Commissioner"&&(guest||myMember?.role!=="commissioner"||league?.commissioner_id!==userId))?null:<button key={item} className={`nav-item ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫","♙","◎","＄","⌕","⇆","★","☆","⇄","◷","▤","🏆","⚙","⚑"][i]}</span>{item}{item === "Auction Room" && <i className="live-dot" />}</button>)}
         </nav>
         <div className="sidebar-bottom"><div className="avatar">YW</div><div><strong>{myMember?.team_name || (guest?"Guest":"Your Team")}</strong><small>{myMember?.role || (guest?"Read-only preview":"Owner")}</small></div><span className="more">···</span></div>
       </aside>
@@ -113,6 +114,7 @@ function Dashboard({sessionId}:{sessionId:string}) {
 
           {tab === "My Team" && <MyTeam key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} onFreeAgents={()=>{setPlayersView("free");setTab("Players");}} />}
           {tab === "League" && <><div className="page-title"><div className="eyebrow accent">LEAGUE OFFICE</div><h1>{currentName}</h1><p className="subhead">{guest?"Public preview · Illustrative teams":"12 owner private league · Commissioner-managed"}</p></div><div className="panel"><div className="panel-top"><h3>League members</h3><span className="status-chip">12 OWNER SLOTS</span></div><div className="member-grid">{owners.map((o,i)=><div className="member" key={o}><div className={`owner-avatar tone-${i%6}`}>{o.split(" ").map(x=>x[0]).join("").slice(0,2)}</div><div><strong>{o}</strong><small>{members[i]?.role === "commissioner" ? "Commissioner" : "Owner"}</small></div></div>)}</div></div>{!guest&&db&&league&&myMember?.role==="commissioner"&&league.commissioner_id===userId&&<LeagueInvitations key={league.id} client={db} leagueId={league.id}/>}</>}
+          {tab === "Live Scoring" && <LiveScoring key={league?.id ?? "guest"} client={guest?null:db} leagueId={league?.id ?? null} season={2027} guest={guest}/> }
           {(tab === "Matchups" || tab === "Standings") && <ScoringViews key={league?.id ?? "guest"} client={db} leagueId={league?.id ?? null} season={2027} guest={guest} view={tab} format={format} onFormatChange={setFormat} />}
           {tab === "Past Champions" && <PastChampions />}
           {tab === "Commissioner" && !guest && db && league && myMember?.role==="commissioner" && league.commissioner_id===userId && <Commissioner key={league.id} client={db} leagueId={league.id} season={2027} onTeamsChanged={()=>void loadLeague().catch(e=>setError(e.message))} onAuction={()=>setTab("Auction Room")} onInvitations={()=>setTab("League")} onTrades={()=>setTab("Trades")}/>}

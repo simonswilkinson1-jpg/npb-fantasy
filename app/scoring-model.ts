@@ -24,6 +24,23 @@ export type Matchup = {
   is_final: boolean;
   category_results: Record<string, CategoryResult> | null;
 };
+export type LivePeriod = {
+  week_start:string;through_date:string;is_final:boolean;updated_at:string;
+  team_statistics:Record<string,Record<string,number|null>>;
+  matchups:Omit<Matchup,"week_start">[];
+};
+export type DailyPlayer = {player_id:string;position:string;role:"BAT"|"PITCH";games:number;statistics:Record<string,number|null>|null};
+export type DailyTeam = {players:DailyPlayer[];totals:Record<string,number|null>|null};
+export type LiveMatchupDetail = LivePeriod & {daily_players:Record<string,Record<string,DailyTeam>>;player_names:Record<string,string>};
+export type LiveData = {
+  season:number;settings:ScoringSettings|null;teams:Team[];periods:Period[];
+  matchups:Matchup[];live:LivePeriod[];liveAvailable:boolean;viewer_team_id:string;
+};
+export function livePeriodMatchups(data:LiveData,weekStart:string):Matchup[]{
+  const live=data.live.find(row=>row.week_start===weekStart);
+  const pairs=live?live.matchups.map(m=>({...m,week_start:weekStart})):data.matchups.filter(m=>m.week_start===weekStart);
+  return [...pairs].sort((a,b)=>Number(b.home_team_id===data.viewer_team_id||b.away_team_id===data.viewer_team_id)-Number(a.home_team_id===data.viewer_team_id||a.away_team_id===data.viewer_team_id));
+}
 export type RotoRow = {
   team_id: string;
   overall_rank: number | null;
