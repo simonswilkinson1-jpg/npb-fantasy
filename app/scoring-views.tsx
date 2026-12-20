@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   categories, dateInTimezone, defaultPeriod, formatStatistic, headToHeadStandings,
-  innings, matchupStatus,
+  innings, matchupStatus, kasdinMovement,
 } from "./scoring-model";
 import type { Format, Matchup, Period, ScoringData } from "./scoring-model";
 
@@ -62,7 +62,7 @@ export default function ScoringViews({ client, leagueId, season, guest, view, fo
     <div className="page-title">
       <div className="eyebrow accent">{heading}</div>
       <h1>{view}</h1>
-      <p className="subhead">{season} season · {view === "Matchups" ? "Head-to-head category scoring" : "Head-to-head records and season-long rotisserie totals"}</p>
+      <p className="subhead">{season} season · {view === "Matchups" ? "Head-to-head category scoring" : "Head-to-head records, rotisserie totals and the Kasdin Index"}</p>
     </div>
     {view === "Standings" && <div className="toggle-row">
       {(["Head-to-Head", "Rotisserie"] as const).map(option => <button
@@ -85,6 +85,7 @@ export default function ScoringViews({ client, leagueId, season, guest, view, fo
           : view === "Matchups" ? <Matchups data={state.data} selectedPeriod={selectedPeriod} onPeriodChange={setSelectedPeriod} />
           : format === "Head-to-Head" ? <H2HStandings data={state.data}/>
           : <RotoStandings data={state.data}/>}
+        {view === "Standings" && state.data.settings && <KasdinIndex data={state.data}/>}
       </>}
   </>;
 }
@@ -195,5 +196,54 @@ function RotoStandings({ data }: { data: ScoringData }) {
         {categoryList.map(category => <td key={category}><strong>{row.category_points?.[category] ?? "—"}</strong><small>{formatStatistic(category, row.category_statistics?.[category])}</small></td>)}
       </tr>)}</tbody>
     </table></div>
+  </section>;
+}
+
+function KasdinIndex({data}:{data:ScoringData}) {
+  const [selected,setSelected]=useState("");
+  const [display,setDisplay]=useState<"ranks"|"totals">("ranks");
+  const history=data.kasdin??[];
+  const snapshot=history.find(h=>h.week_start===selected)??history.at(-1);
+  const previous=snapshot?history[history.findIndex(h=>h.week_start===snapshot.week_start)-1]:undefined;
+  const nameMap=new Map(data.teams.map(t=>[t.id,t.team_name]));
+  const cats=["OBP","HR","R","RBI","SB","IP","K","ERA","WHIP","SVH"];
+  const periodName=(date:string)=>data.periods.find(p=>p.start_date===date)?.period_name??date;
+  return <section className="panel" style={{marginTop:16}}>
+    <div className="panel-top"><h3>Kasdin Index</h3>{snapshot?.complete&&<span className="status-chip">SEASON TO DATE</span>}</div>
+    <p className="muted">Cumulative season statistics through each completed scoring period. Lower index scores rank higher.</p>
+    {data.kasdinAvailable!==true?<p role="status">Kasdin Index history is not available yet.</p>:!snapshot?<p role="status">The first snapshot will appear after the opening scoring period is fully reconciled.</p>:<>
+      <div style={{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12,marginTop:15}}>
+        <label style={{display:"grid",gap:6}}><strong>Scoring period</strong>
+          <select value={snapshot.week_start} onChange={e=>setSelected(e.target.value)}>
+            {history.map(h=><option key={h.week_start} value={h.week_start}>{periodName(h.week_start)} · through {h.through_date}</option>)}
+          </select>
+        </label>
+        <div className="toggle-row" style={{margin:0}}>
+          <button className={display==="ranks"?"toggle active-toggle":"toggle"} aria-pressed={display==="ranks"} onClick={()=>setDisplay("ranks")}>Category ranks</button>
+          <button className={display==="totals"?"toggle active-toggle":"toggle"} aria-pressed={display==="totals"} onClick={()=>setDisplay("totals")}>Season totals</button>
+        </div>
+      </div>
+      {!snapshot.complete?<p role="alert">This stored snapshot is incomplete. Refresh or contact the commissioner.</p>:<>
+        <p className="muted" style={{marginTop:12}}>Season totals through <strong>{snapshot.through_date}</strong> (Japan time). Ties share a rank; undefined categories remain pending.</p>
+        <div className="table-wrap">
+          <table className="scoring-table roto-table" aria-label="Kasdin Index season-to-date rankings">
+            <thead><tr><th>Rank</th><th>Team</th><th>Index</th><th>Change</th>{cats.map(c=><th key={c}>{c}</th>)}</tr></thead>
+            <tbody>{snapshot.teams.map(row=>{
+              const prior=previous?.complete?previous.teams.find(t=>t.team_id===row.team_id):undefined;
+              const move=kasdinMovement(row,prior);
+              return <tr key={row.team_id}>
+                <td>{row.rank??"—"}</td><td><strong>{nameMap.get(row.team_id)??"Unlisted team"}</strong></td>
+                <td><strong>{row.index??"—"}</strong></td>
+                <td><span style={{color:move!==null&&move>0?"#28633f":move!==null&&move<0?"#962b32":undefined}} aria-label={move===null?"No comparison":move>0?`Up ${move} ranks`:move<0?`Down ${-move} ranks`:"No change"}>{move===null?"—":move>0?`↑ ${move}`:move<0?`↓ ${-move}`:"0"}</span></td>
+                {cats.map(c=><td key={c}>
+                  {display==="ranks"?<strong style={row.category_ranks?.[c]===1?{color:"#28633f"}:undefined}>{row.category_ranks?.[c]??"—"}</strong>:<strong>{formatStatistic(c,row.category_statistics?.[c])}</strong>}
+                </td>)}
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <p className="muted small-note">Change compares overall rank with the prior stored scoring period. A lower ERA and WHIP rank better; all other categories reward higher season totals.</p>
+      </>}
+    </>}
   </section>;
 }

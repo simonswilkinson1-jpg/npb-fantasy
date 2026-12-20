@@ -32,6 +32,18 @@ export type RotoRow = {
   category_statistics: Record<string, number | null> | null;
   updated_at: string;
 };
+export type KasdinRow = {
+  week_start: string;
+  through_date: string;
+  team_id: string;
+  category_statistics: Record<string, number | null>;
+  category_ranks: Record<string, number | null>;
+  total_rank: number | null;
+  overall_rank: number | null;
+};
+export type KasdinPenalty = {week_start:string;team_id:string;points:number};
+export type KasdinDisplayRow = Pick<KasdinRow, "team_id" | "category_statistics" | "category_ranks"> & {index:number|null;rank:number|null};
+export type KasdinSnapshot = {week_start:string;through_date:string;complete:boolean;teams:KasdinDisplayRow[]};
 export type ScoringData = {
   season: number;
   settings: ScoringSettings | null;
@@ -39,6 +51,8 @@ export type ScoringData = {
   periods: Period[];
   matchups: Matchup[];
   roto: RotoRow[];
+  kasdin?: KasdinSnapshot[];
+  kasdinAvailable?: boolean;
 };
 
 export function categories(settings: ScoringSettings): string[] {
@@ -130,4 +144,30 @@ export function headToHeadStandings(teams: Team[], matchups: Matchup[]): Standin
     row.rank = i > 0 && compare(result[i - 1], row) === 0 ? result[i - 1].rank : i + 1;
   });
   return result;
+}
+
+// Historical snapshots are ordered by scoring period, not by date accessed.
+export function kasdinHistory(rows: KasdinRow[], penalties: KasdinPenalty[] = []): KasdinSnapshot[] {
+  const groups = new Map<string, KasdinRow[]>();
+  for (const row of rows) {
+    const current = groups.get(row.week_start) ?? [];
+    current.push(row); groups.set(row.week_start, current);
+  }
+  return [...groups].sort(([a],[b]) => a.localeCompare(b)).map(([week_start, teams]) => {
+    const adjustments=penalties.filter(p=>p.week_start===week_start);
+    const validPenalty=adjustments.length<=1&&adjustments.every(p=>p.points===15&&teams.some(t=>t.team_id===p.team_id));
+    const adjusted:KasdinDisplayRow[]=teams.map(t=>{
+      const penalty=adjustments.find(p=>p.team_id===t.team_id)?.points??0;
+      return {team_id:t.team_id,category_statistics:t.category_statistics,category_ranks:t.category_ranks,index:t.total_rank===null?null:t.total_rank+penalty,rank:null};
+    });
+    for(const t of adjusted)if(t.index!==null)
+      t.rank=1+adjusted.filter(other=>other.index!==null&&other.index<t.index!).length;
+    return {week_start,through_date:teams[0].through_date,
+      complete:validPenalty&&teams.length===12&&new Set(teams.map(t=>t.team_id)).size===12&&teams.every(t=>t.through_date===teams[0].through_date),
+      teams:adjusted.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||a.team_id.localeCompare(b.team_id))};
+  });
+}
+export function kasdinMovement(current: KasdinDisplayRow, previous?: KasdinDisplayRow): number | null {
+  if (current.rank===null || previous?.rank==null) return null;
+  return previous.rank-current.rank;
 }
