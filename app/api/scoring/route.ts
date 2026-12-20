@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import type { Matchup, Period, RotoRow, ScoringSettings, Team } from "../../scoring-model";
+import { kasdinHistory } from "../../scoring-model";
+import type { KasdinPenalty, KasdinRow, Matchup, Period, RotoRow, ScoringSettings, Team } from "../../scoring-model";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -81,6 +82,26 @@ export async function GET(request: Request) {
       if (page.length < pageSize) break;
     }
 
+    // The index is an optional read-only historical dataset. An unavailable
+    // index must not break the existing H2H and rotisserie views.
+    let kasdinAvailable = true;
+    const kasdin: KasdinRow[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const result = await admin.from("csl_kasdin_index")
+        .select("week_start,through_date,team_id,category_statistics,category_ranks,total_rank,overall_rank")
+        .eq("league_id", leagueId).eq("season", season)
+        .order("week_start").order("team_id").range(offset, offset + pageSize - 1);
+      if (result.error) { kasdinAvailable = false; kasdin.length = 0; break; }
+      const page = result.data as KasdinRow[];
+      kasdin.push(...page);
+      if (page.length < pageSize) break;
+    }
+
+    const penaltyResult = await admin.from("csl_kasdin_penalties").select("week_start,team_id,points")
+      .eq("league_id",leagueId).eq("season",season).order("week_start");
+    if (penaltyResult.error) { kasdinAvailable=false; kasdin.length=0; }
+    const kasdinPenalties = kasdinAvailable ? penaltyResult.data as KasdinPenalty[] : [];
+
     // Recheck membership in case it was removed while reading results.
     const stillMember = await userClient.from("league_members").select("id")
       .eq("league_id", leagueId).eq("user_id", identity.data.user.id).maybeSingle();
@@ -93,6 +114,7 @@ export async function GET(request: Request) {
       periods: periods.data as Period[],
       matchups,
       roto: roto.data as RotoRow[],
+      kasdin: kasdinHistory(kasdin, kasdinPenalties), kasdinAvailable,
     });
   } catch {
     console.error("Scoring request failed.");
