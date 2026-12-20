@@ -24,6 +24,19 @@ export async function GET(request: Request) {
   const season = Number(seasonText);
   const liveView = query.get("view")==="live";
   const liveDetailView = query.get("view")==="live-detail";
+  // Explicit read-only rehearsal scope. Real league members may inspect only
+  // the isolated synthetic league/season; ordinary requests stay unchanged.
+  const preseason = query.get("preseason")==="1";
+  const previewDate = query.get("preview_date");
+  const testLeague = "c5100000-0000-4000-8000-000000002026";
+  const realLeague = "5546fbbe-a94c-4ad2-b53c-6c1fcc5c643c";
+  if ((preseason && (leagueId!==testLeague || seasonText!=="2026")) ||
+      (previewDate!==null && (!preseason || !liveDetailView ||
+        !["2026-12-06","2026-12-13"].includes(previewDate))) ||
+      (preseason && liveDetailView && previewDate===null)) {
+    return response({error:"Invalid preseason preview scope."},400);
+  }
+  const membershipLeagueId = preseason ? realLeague : leagueId;
   if (!uuid.test(leagueId) || !/^\d{4}$/.test(seasonText) || season < 1900) {
     return response({ error: "Invalid league or season." }, 400);
   }
@@ -48,7 +61,7 @@ export async function GET(request: Request) {
     // Existing membership RLS also applies here. No service-role queries occur
     // until the authenticated user has a membership in this exact league.
     const membership = await userClient.from("league_members").select("id")
-      .eq("league_id", leagueId).eq("user_id", identity.data.user.id).maybeSingle();
+      .eq("league_id", membershipLeagueId).eq("user_id", identity.data.user.id).maybeSingle();
     if (membership.error) return response({ error: "Unable to verify league membership." }, 503);
     if (!membership.data) return response({ error: "You are not a member of this league." }, 403);
 
@@ -67,7 +80,9 @@ export async function GET(request: Request) {
       const matchup=row.matchups.find(m=>m.home_team_id===home);
       if(!matchup)return response({error:"Matchup not found."},404);
       const ids=[matchup.home_team_id,matchup.away_team_id];
-      const today=dateInTimezone("Asia/Tokyo");
+      const today=previewDate??dateInTimezone("Asia/Tokyo");
+      if(preseason && (today<row.week_start || today!==row.through_date))
+        return response({error:"Preview date does not match the stored period."},400);
       const current=row.daily_players[today];
       const daily=current?{[today]:Object.fromEntries(ids.filter(id=>current[id]).map(id=>[id,current[id]]))}:{};
       const players=[...new Set(Object.values(daily).flatMap(t=>Object.values(t).flatMap(day=>day.players.map(p=>p.player_id))))];
@@ -78,7 +93,7 @@ export async function GET(request: Request) {
         for(const player of names.data??[])playerNames[player.player_id]=player.name;
       }
       const stillMember=await userClient.from("league_members").select("id")
-        .eq("league_id",leagueId).eq("user_id",identity.data.user.id).maybeSingle();
+        .eq("league_id",membershipLeagueId).eq("user_id",identity.data.user.id).maybeSingle();
       if(stillMember.error)return response({error:"Unable to verify league membership."},503);
       if(!stillMember.data)return response({error:"You are not a member of this league."},403);
       return response({week_start:row.week_start,through_date:row.through_date,is_final:row.is_final,updated_at:row.updated_at,
@@ -120,12 +135,12 @@ export async function GET(request: Request) {
         .select("week_start,through_date,is_final,team_statistics,matchups,updated_at")
         .eq("league_id",leagueId).eq("season",season).order("week_start");
       const stillMember = await userClient.from("league_members").select("id")
-        .eq("league_id", leagueId).eq("user_id", identity.data.user.id).maybeSingle();
+        .eq("league_id", membershipLeagueId).eq("user_id", identity.data.user.id).maybeSingle();
       if (stillMember.error) return response({error:"Unable to verify league membership."},503);
       if (!stillMember.data) return response({error:"You are not a member of this league."},403);
       return response({season,settings:settings.data as ScoringSettings|null,teams:teams.data as Team[],
         periods:periods.data as Period[],matchups,live:live.error?[]:live.data as LivePeriod[],
-        liveAvailable:!live.error,viewer_team_id:stillMember.data.id});
+        liveAvailable:!live.error,viewer_team_id:preseason?"":stillMember.data.id});
     }
 
     // The index is an optional read-only historical dataset. An unavailable
@@ -150,7 +165,7 @@ export async function GET(request: Request) {
 
     // Recheck membership in case it was removed while reading results.
     const stillMember = await userClient.from("league_members").select("id")
-      .eq("league_id", leagueId).eq("user_id", identity.data.user.id).maybeSingle();
+      .eq("league_id", membershipLeagueId).eq("user_id", identity.data.user.id).maybeSingle();
     if (stillMember.error) return response({ error: "Unable to verify league membership." }, 503);
     if (!stillMember.data) return response({ error: "You are not a member of this league." }, 403);
     return response({
