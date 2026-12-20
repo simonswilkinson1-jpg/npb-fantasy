@@ -57,7 +57,7 @@ export async function GET(request:Request){
     const {leagueId,season}=scope(q.get("league_id"),Number(q.get("season")));
     const ctx=await authorize(request,leagueId), a=ctx.admin;
     const start=`${season}-01-01`,end=`${season}-12-31`;
-    const [teams,room,roster,positions,periods,matchups,roto,locks,verified,settings,audit,replacements,acquisitions,releases]=await Promise.all([
+    const [teams,room,roster,positions,periods,matchups,roto,locks,verified,settings,audit,replacements,acquisitions,releases,kasdinPenalties]=await Promise.all([
       a.from("league_members").select("id,user_id,team_name,role,auction_budget_remaining,auction_budget_total").eq("league_id",leagueId).order("team_name"),
       a.from("csl_test_auction_rooms").select("status").eq("league_id",leagueId).eq("season",season).maybeSingle(),
       a.from("csl_test_player_ownership").select(ownershipColumns).eq("league_id",leagueId).eq("season",season).is("released_at",null),
@@ -71,7 +71,8 @@ export async function GET(request:Request){
       a.from("csl_commissioner_audit").select("id,season,actor_user_id,target_team_id,action,reason,before_state,after_state,created_at").eq("league_id",leagueId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
       a.from("csl_owner_replacement_invites").select("id,team_id,recipient_email,created_at,expires_at,redeemed_at,revoked_at").eq("league_id",leagueId).order("created_at",{ascending:false}).limit(100),
       a.from("csl_test_player_ownership").select(ownershipColumns).eq("league_id",leagueId).eq("season",season).order("acquired_at",{ascending:false}).limit(50),
-      a.from("csl_test_player_ownership").select(ownershipColumns).eq("league_id",leagueId).eq("season",season).not("released_at","is",null).order("released_at",{ascending:false}).limit(50)
+      a.from("csl_test_player_ownership").select(ownershipColumns).eq("league_id",leagueId).eq("season",season).not("released_at","is",null).order("released_at",{ascending:false}).limit(50),
+      a.from("csl_kasdin_penalties").select("week_start,team_id,points,reason,updated_at").eq("league_id",leagueId).eq("season",season).order("week_start")
     ]);
     if([teams,room,roster,positions,periods,matchups,roto,locks,verified,settings,audit,replacements,acquisitions,releases].some(r=>r.error))throw new HttpError(503,"Unable to load commissioner dashboard.");
     if(matchups.count===null||roto.count===null||locks.count===null)throw new HttpError(503,"Unable to verify season readiness.");
@@ -115,11 +116,11 @@ export async function GET(request:Request){
       verifiedDates:verifiedDates.size,scheduledGameDates:verifiedRows.filter(r=>r.expected_games>0).length,daysInCalendar,calendarVerifiedDays,
       replacements:(replacements.data??[]).map(r=>({...r,status:r.redeemed_at?"used":r.revoked_at?"revoked":Date.parse(r.expires_at)<=now?"expired":"pending"})),
       audit:(audit.data??[]).map(r=>({...r,actorLabel:members.find(m=>m.user_id===r.actor_user_id)?.team_name??"Former or replacement owner"})),
-      history
+      history,kasdinPenaltiesAvailable:!kasdinPenalties.error,kasdinPenalties:kasdinPenalties.error?[]:(kasdinPenalties.data??[])
     });
   }catch(e){return fail(e);}
 }
-const safeError=/^(only the league commissioner|only the commissioner|reason must|team name|team not found|select a player|selected ownership|cannot add and drop|roster corrections|roster positions|player has no|player is already|player cannot fit|invalid scoring|scoring calendar|each period|cannot replace calendar|league settings|invalid scoring period|gap or overlap|full league membership|matchup schedule already|enter a valid replacement|invalid replacement|owner replacement is unavailable|select a noncommissioner|an active replacement|replacement invitation|this replacement|this invitation is outdated|you already belong|no additional owner slots|lineup changes|daily lineup deadline|no npb games)/i;
+const safeError=/^(only the league commissioner|only the commissioner|reason must|team name|team not found|select a player|selected ownership|cannot add and drop|roster corrections|roster positions|player has no|player is already|player cannot fit|invalid scoring|scoring calendar|each period|cannot replace calendar|league settings|invalid scoring period|gap or overlap|full league membership|matchup schedule already|enter a valid replacement|invalid replacement|owner replacement is unavailable|select a noncommissioner|an active replacement|replacement invitation|this replacement|this invitation is outdated|you already belong|no additional owner slots|select a configured scoring period|lineup changes|daily lineup deadline|no npb games)/i;
 export async function POST(request:Request){
   try{
     const raw=await request.text();if(raw.length>300000)throw new HttpError(413,"Commissioner request too large.");
@@ -155,6 +156,13 @@ export async function POST(request:Request){
       }
       case "generate_matchups":
         result=await ctx.admin.rpc("csl_commissioner_generate_matchups",{...base,p_season:season});break;
+      case "set_kasdin_penalty":
+      case "clear_kasdin_penalty": {
+        if(typeof data.week_start!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.week_start)||!data.week_start.startsWith(String(season)+"-"))
+          throw new HttpError(400,"Select a configured scoring period.");
+        result=await ctx.admin.rpc("csl_commissioner_set_kasdin_penalty",{...base,p_season:season,p_week_start:data.week_start,
+          p_team_id:data.action==="clear_kasdin_penalty"?null:id(data.team_id,"team")});break;
+      }
       case "create_replacement": {
         const email=data.recipient_email;
         if(typeof email!=="string"||email.trim().length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email.trim()))throw new HttpError(400,"Enter a valid replacement owner email.");
